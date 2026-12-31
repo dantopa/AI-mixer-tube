@@ -1,0 +1,15 @@
+{
+  "id": "subsonic",
+  "name": "Servidor Subsonic",
+  "version": "1.0.0",
+  "apiVersion": "1.0",
+  "blurb": "La música de tu propio servidor: Navidrome, Gonic, Airsonic y compañía.",
+  "code": "plugin.js",
+  "capabilities": { "search": true, "libraryScan": true, "canMix": true, "mixWith": "any", "keep": "forever" },
+  "hosts": [],
+  "settings": [
+    { "key": "server", "label": "Dirección del servidor", "required": true, "address": true, "placeholder": "https://musica.ejemplo.com" },
+    { "key": "user", "label": "Usuario", "required": true },
+    { "key": "password", "label": "Contraseña", "required": true, "secret": true }
+  ]
+}

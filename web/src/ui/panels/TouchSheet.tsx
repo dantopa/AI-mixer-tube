@@ -1,0 +1,54 @@
+import type { Booth } from '../../app/booth.ts'
+import { STYLES, type Style } from '../../core/mix/transition.ts'
+import { Sheet } from '../bits/Sheet.tsx'
+import { close } from '../sheets.ts'
+import { STYLE_NAMES, STYLE_TELLS } from '../words.ts'
+
+const STAYS: [number, string][] = [
+  [60, 'Un minuto'],
+  [120, 'Dos minutos'],
+  [180, 'Tres minutos'],
+  [Infinity, 'Enteros'],
+]
+
+export function TouchSheet({ booth }: { booth: Booth }) {
+  const { stay, style } = booth.taste.value
+  return (
+    <Sheet title="Cómo toca" onClose={close}>
+      <fieldset class="choice">
+        <legend>Cuánto suena cada tema</legend>
+        {STAYS.map(([seconds, name]) => (
+          <label key={name}>
+            <input type="radio" name="stay" checked={stay === seconds} onChange={() => (booth.taste.value = { ...booth.taste.value, stay: seconds })} />
+            <span>{name}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Cómo engancha</legend>
+        <label>
+          <input type="radio" name="style" checked={style === undefined} onChange={() => (booth.taste.value = { stay })} />
+          <span>Lo elige él</span>
+        </label>
+        {STYLES.map((s: Style) => (
+          <label key={s}>
+            <input type="radio" name="style" checked={style === s} onChange={() => (booth.taste.value = { stay, style: s })} />
+            <span>{STYLE_NAMES[s]}</span>
+          </label>
+        ))}
+        <p>{style ? STYLE_TELLS[style] : 'Mira cada par de temas y usa el truco que les queda mejor.'}</p>
+      </fieldset>
+      <div class="actions">
+        <button
+          type="button"
+          onClick={() => {
+            void booth.clear()
+            close()
+          }}
+        >
+          Vaciar el enganchado
+        </button>
+      </div>
+    </Sheet>
+  )
+}

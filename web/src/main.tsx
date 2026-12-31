@@ -1,36 +1,15 @@
 import { render } from 'preact'
 import { Booth } from './app/booth.ts'
 import { looseFiles } from './app/looseFiles.ts'
+import { lockScreen } from './app/lockScreen.ts'
+import { Tape } from './app/tape.ts'
+import { App } from './ui/App.tsx'
+import './ui/app.css'
 
 const booth = new Booth(looseFiles())
 Object.assign(window, { booth })
+lockScreen(booth, new URL('icon-512.png', document.baseURI).href)
+render(<App booth={booth} tape={new Tape(booth)} />, document.getElementById('app')!)
 
-function App() {
-  const plan = booth.plan.value
-  const now = booth.now.value
-  return (
-    <main>
-      <input
-        type="file"
-        multiple
-        accept="audio/*"
-        onChange={async (e) => booth.add((await booth.library.addFiles([...(e.currentTarget.files ?? [])])).tunes)}
-      />
-      <button onClick={() => (booth.playing.value ? booth.pause() : booth.play())}>{booth.playing.value ? 'pausa' : 'play'}</button>
-      <button onClick={() => booth.mixNow()}>ya</button>
-      <pre>{JSON.stringify(now, null, 1)}</pre>
-      <ol>
-        {booth.songs.value.map((s, i) => {
-          const h = booth.hearing.value.get(s.id)
-          return (
-            <li key={s.id}>
-              {s.title} {h?.state} {h?.state === 'listening' ? h.share.toFixed(2) : ''} {h?.state === 'ready' ? `${h.analysis.grid.bpm.toFixed(1)}` : ''} {plan?.transitions[i]?.style}
-            </li>
-          )
-        })}
-      </ol>
-    </main>
-  )
-}
-
-render(<App />, document.getElementById('app')!)
+// After everything else, so that keeping the app does not compete with starting it.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => setTimeout(() => void navigator.serviceWorker.register(new URL('sw.js', document.baseURI)).catch(() => {}), 1500))

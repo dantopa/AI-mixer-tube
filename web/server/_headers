@@ -1,0 +1,18 @@
+# Goes next to the built app (wrangler.jsonc copies it there). Rules run in the order of their addresses, not in this one.
+
+# Isolating the page is what lets the beat network use several cores. The same two headers are in vite.config.ts.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# connect.html talks to Google in a window, and inside the isolation that window cannot answer back. The star is for the
+# two ways Cloudflare names a page: /connect and /connect.html.
+/connect*
+  ! Cross-Origin-Opener-Policy
+  ! Cross-Origin-Embedder-Policy
+
+# Their names change with their contents.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

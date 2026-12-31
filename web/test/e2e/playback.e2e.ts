@@ -9,7 +9,7 @@ import { HOP } from '../../src/core/engine/vocoder.ts'
 import { compileSet } from '../../src/core/mix/set.ts'
 import type { Transition } from '../../src/core/mix/transition.ts'
 import { playSong, type Song } from '../fixtures/band.ts'
-import { serve, Stage, wavFile } from './stage.ts'
+import { pull, serve, Stage, wavFile } from './stage.ts'
 
 declare global {
   interface Window {
@@ -29,12 +29,6 @@ beforeAll(async () => {
 })
 
 afterAll(() => app?.stop())
-
-/** Plain data out of the page, typed arrays included. */
-const pull = <T>(stage: Stage, f: () => T): Promise<T> =>
-  stage.page
-    .evaluate(`JSON.stringify((${f})(), (k, v) => ArrayBuffer.isView(v) ? { type: v.constructor.name, data: Array.from(v) } : v)`)
-    .then((s) => JSON.parse(s as string, (_, v) => (v && typeof v === 'object' && 'type' in v && 'data' in v && typeof v.type === 'string' && v.type.endsWith('Array') ? new (globalThis as never as Record<string, new (d: number[]) => unknown>)[v.type](v.data) : v)) as T)
 
 describe('the sound in a real browser', () => {
   it('plays a mix sample for sample as it was planned, without a gap', async () => {

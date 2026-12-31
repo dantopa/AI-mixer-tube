@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "allowJs": true, "checkJs": true, "lib": ["ES2024", "WebWorker"], "types": [] },
+  "include": ["**/*", "../src/sources/plugins/cage/worker.js"]
+}

@@ -49,6 +49,14 @@ export interface Knobs {
 
 export const OPEN = { highpass: 20, lowpass: 20_000 } as const
 
+/** How much of the bass, the middle and the top gets through a set of knobs at a frame, fader included. */
+export function bandGains(k: Partial<Knobs>, at: number): [low: number, mid: number, high: number] {
+  const fader = k.fader?.value(at) ?? 1
+  const hp = k.highpass?.value(at) ?? OPEN.highpass
+  const through = (hz: number) => (hp <= OPEN.highpass ? 1 : 1 / Math.sqrt(1 + (hp / hz) ** 8))
+  return [fader * (k.low?.value(at) ?? 1) * through(80), fader * (k.mid?.value(at) ?? 1) * through(700), fader * (k.high?.value(at) ?? 1) * through(6000)]
+}
+
 export interface EchoSettings {
   /** Frames between repeats. */
   delay: number

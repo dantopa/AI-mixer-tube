@@ -1,7 +1,8 @@
 import type { Analysis } from '../analysis/analyze.ts'
 import { SAMPLE_RATE } from '../audio.ts'
 import { fineNudge } from './align.ts'
-import { plan, type Plan, type PlanFacts, type PlanRequest } from './planner.ts'
+import { possible } from './edit.ts'
+import { assess, candidates, plan, type Plan, type PlanFacts, type PlanRequest } from './planner.ts'
 import { beatTime, compileSet, type CompiledSet, type SetSong } from './set.ts'
 import type { Style, Transition } from './transition.ts'
 
@@ -101,7 +102,8 @@ export class Director {
         facts.push(before.facts[i])
       } else {
         const wish = this.wishes.get(pairKey(out.id, into.id))
-        const found = wish?.fixed && fits(wish.fixed, out.analysis, into.analysis, freeFrom) ? { transition: wish.fixed, facts: this.think(out, into, enteredAt, freeFrom, wish, transitions).facts } : this.think(out, into, enteredAt, freeFrom, wish, transitions)
+        const byHand = wish?.fixed && fits(wish.fixed, out.analysis, into.analysis, freeFrom) ? wish.fixed : null
+        const found = byHand ? { transition: byHand, facts: assess(out.analysis, into.analysis, byHand) } : this.think(out, into, enteredAt, freeFrom, wish, transitions)
         transitions.push(found.transition)
         facts.push(found.facts)
       }
@@ -141,6 +143,21 @@ export class Director {
     return true
   }
 
+  /** Other ways of going from song [i] to the next, best first, the one in use left out. */
+  others(i: number): Plan[] {
+    const { songs, transitions } = this.current
+    const [out, into] = [songs[i], songs[i + 1]]
+    if (!out || !into || into.analysis.sketch) return []
+    const before = transitions[i - 1]
+    const enteredAt = before ? beatTime(out.analysis, before.inBeat) : 0
+    const freeFrom = before ? beatTime(out.analysis, before.inBeat + (before.beats + BREATH_BARS * out.analysis.grid.beatsPerBar) * before.inStep) : 0
+    const now = transitions[i]
+    const swapOf = (t: Transition) => t.outBeat + t.swap * t.outStep
+    return candidates({ out: out.analysis, in: into.analysis, enteredAt, freeFrom, stay: this.taste.stay, recent: recentStyles(transitions.slice(0, i)) }, 8)
+      .filter(({ transition: t }) => t.style !== now.style || swapOf(t) !== swapOf(now) || t.inBeat + t.swap * t.inStep !== now.inBeat + now.swap * now.inStep)
+      .map((p) => ({ ...p, transition: { ...p.transition, nudge: fineNudge(out.analysis, into.analysis, p.transition) } }))
+  }
+
   private think(out: SetSong, into: SetSong, enteredAt: number, freeFrom: number, wish: Wish | undefined, sofar: Transition[]): Plan {
     const style = wish?.style ?? this.taste.style
     const recent = recentStyles(sofar)
@@ -164,10 +181,7 @@ const memoryKey = (out: SetSong, into: SetSong, ...rest: string[]) => [out.id, i
 const recentStyles = (t: Transition[]): Style[] => t.slice(-4).reverse().map((x) => x.style)
 
 /** A hand-made change still makes sense when the songs around it have not eaten its beginning. */
-function fits(t: Transition, out: Analysis, into: Analysis, freeFrom: number): boolean {
-  const start = beatTime(out, t.outBeat)
-  return start >= freeFrom - 0.05 && t.outBeat + t.beats * t.outStep <= out.grid.beats.length && t.inBeat + t.beats * t.inStep < into.grid.beats.length
-}
+const fits = (t: Transition, out: Analysis, into: Analysis, freeFrom: number) => beatTime(out, t.outBeat) >= freeFrom - 0.05 && possible(t, out, into)
 
 /** Index of the song that leads at set frame [at]: the incoming one from the moment the mix is over. */
 export function playingIndex(set: CompiledSet, at: number): number {

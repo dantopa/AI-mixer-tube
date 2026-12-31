@@ -24,6 +24,7 @@ let take = 0
 let queued = 0
 let ahead = 0.35
 let waiting: string | null = null
+let held: string[] = []
 const spare: ArrayBuffer[] = []
 
 page.onmessage = ({ data }) => {
@@ -61,8 +62,14 @@ function handle(m: ToDj): void {
       break
     case 'wish':
       director.wish(m.from, m.to, m.wish)
-      replan()
+      if (m.hear === undefined) replan()
+      else hearAgain(m.from, m.to, m.hear)
       break
+    case 'others': {
+      const i = director.direction.songs.findIndex((s, k, all) => s.id === m.from && all[k + 1]?.id === m.to)
+      page.postMessage({ type: 'others', from: m.from, to: m.to, transitions: i < 0 ? [] : director.others(i).map((p) => p.transition) })
+      break
+    }
     case 'mix-now':
       if (director.mixNow(renderer.position)) replan()
       break
@@ -74,11 +81,12 @@ function handle(m: ToDj): void {
     case 'no-sound':
       asked.delete(m.id)
       break
+    case 'hold':
+      held = m.ids
+      lookAhead()
+      break
     case 'seek':
-      renderer.seek(m.frame)
-      take++
-      queued = 0
-      speaker?.postMessage({ type: 'take', take } satisfies ToSpeaker)
+      jump(m.frame)
       lookAhead()
       fill()
       break
@@ -89,13 +97,30 @@ function handle(m: ToDj): void {
   }
 }
 
+function jump(frame: number): void {
+  renderer.seek(Math.max(0, frame))
+  take++
+  queued = 0
+  speaker?.postMessage({ type: 'take', take } satisfies ToSpeaker)
+}
+
+/** Plays a change again from a little before it. The music goes back first: a change that has started cannot be touched. */
+function hearAgain(from: string, to: string, seconds: number): void {
+  const find = () => director.direction.songs.findIndex((s, k, all) => s.id === from && all[k + 1]?.id === to)
+  const i = find()
+  if (i < 0) return replan()
+  const { set } = director.direct(director.direction.set.spans[i].alone)
+  jump(set.spans[find() + 1].enters - seconds * SAMPLE_RATE)
+  replan(renderer.position)
+}
+
 /** Everything after what has already been mixed is thought again. */
-function replan(): void {
+function replan(jumped?: number): void {
   const { songs, transitions, facts, set } = director.direct(renderer.position)
   renderer.update(set.timeline)
   page.postMessage({
     type: 'planned',
-    plan: { songs: songs.map((s) => s.id), spans: set.spans, transitions, facts, clocks: set.clocks.map((c) => c.at), length: set.timeline.length },
+    plan: { songs: songs.map((s) => s.id), spans: set.spans, transitions, facts, clocks: set.clocks.map((c) => c.at), length: set.timeline.length, jumped },
   })
   lookAhead()
   fill()
@@ -103,7 +128,7 @@ function replan(): void {
 
 /** Asks for the sounds that will be needed and lets go of the ones that will not. */
 function lookAhead(): void {
-  const soon = renderer.needed(FORESIGHT)
+  const soon = [...new Set([...renderer.needed(FORESIGHT), ...held])]
   const missing = soon.filter((id) => !sounds.has(id) && !asked.has(id))
   if (missing.length) {
     for (const id of missing) asked.add(id)

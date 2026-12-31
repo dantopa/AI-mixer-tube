@@ -1,6 +1,6 @@
 import type { Analysis } from '../analysis/analyze.ts'
 import { CLASH, clash, intervals, type IntervalVector } from '../analysis/tonality.ts'
-import { OPEN, type Knobs } from '../engine/timeline.ts'
+import { bandGains } from '../engine/timeline.ts'
 import { beatAt, beatTime, levelOf } from './set.ts'
 import { MixClock, movesOf, type Style, type Transition } from './transition.ts'
 
@@ -112,6 +112,27 @@ export function candidates(request: PlanRequest, count = 6): Plan[] {
   }
   if (best.size === 0) return [fallback(request, outStep, inStep)]
   return [...best.values()].sort((x, y) => y.score - x.score)
+}
+
+/** What a change made by hand would sound like, in the same terms the DJ judges its own. */
+export function assess(outgoing: Analysis, incoming: Analysis, t: Transition): PlanFacts {
+  const out = side(outgoing)
+  const inc = side(incoming)
+  const tempoOut = beatLength(outgoing, t.outBeat, Math.max(1, t.beats) * t.outStep) * t.outStep
+  const tempoIn = beatLength(incoming, t.inBeat, Math.max(1, t.beats) * t.inStep) * t.inStep
+  const perBar = outgoing.grid.beatsPerBar
+  const barOf = (a: Analysis, beat: number) => nearest(a.bars.beat, beat)
+  const sa = barOf(outgoing, t.outBeat + t.swap * t.outStep)
+  const sb = barOf(incoming, t.inBeat + t.swap * t.inStep)
+  const facts: PlanFacts = { tempoChange: tempoOut / tempoIn - 1, harmonyClash: 0, onPhrase: Math.min(line(outgoing, sa), sb === 0 ? 0.8 : line(incoming, sb)) >= 0.8, hole: 0, bump: 0, bassless: 0 }
+  if (t.beats >= perBar) simulate(out, inc, t, { style: t.style, before: Math.round(t.swap / perBar), after: Math.round((t.beats - t.swap) / perBar), taste: 0 }, sa, sb, facts)
+  return facts
+}
+
+function nearest(x: ArrayLike<number>, value: number): number {
+  let best = 0
+  for (let i = 1; i < x.length; i++) if (Math.abs(x[i] - value) < Math.abs(x[best] - value)) best = i
+  return best
 }
 
 /** Bars of overlap before and after the change of hands. */
@@ -269,15 +290,6 @@ function simulate(out: Side, inc: Side, t: Transition, shape: MixShape, sa: numb
   }
   facts.bassless = bassless / points
   facts.harmonyClash = Math.min(1, clashes / weight)
-}
-
-const flat = { fader: 1, low: 1, mid: 1, high: 1, highpass: OPEN.highpass }
-
-function bandGains(k: Partial<Knobs>, at: number): [number, number, number] {
-  const fader = k.fader?.value(at) ?? flat.fader
-  const hp = k.highpass?.value(at) ?? flat.highpass
-  const through = (hz: number) => (hp <= OPEN.highpass ? 1 : 1 / Math.sqrt(1 + (hp / hz) ** 8))
-  return [fader * (k.low?.value(at) ?? 1) * through(80), fader * (k.mid?.value(at) ?? 1) * through(700), fader * (k.high?.value(at) ?? 1) * through(6000)]
 }
 
 const sides = new WeakMap<Analysis, Side>()

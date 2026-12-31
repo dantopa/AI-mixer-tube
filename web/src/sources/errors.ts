@@ -2,6 +2,7 @@ import type { SourceId } from './contract.ts'
 
 export type SourceErrorCode =
   | 'unauthorised'
+  /** The source does not have it, or not any more. */
   | 'unavailable'
   | 'rate-limited'
   | 'offline'
@@ -50,6 +51,8 @@ export function httpError(response: { status: number; headers: Headers }, what: 
   const detail = `${what} answered ${status}`
   if (status === 401 || status === 403) return new SourceError('unauthorised', detail)
   if (status === 429 || status === 503) return new SourceError('rate-limited', detail, { retryAfterMs: retryAfter(response.headers) })
+  // It fell over: that says nothing about whether it has the song.
+  if (status >= 500) return new SourceError('broken', detail)
   return new SourceError('unavailable', detail)
 }
 

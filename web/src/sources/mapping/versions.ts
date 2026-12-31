@@ -94,10 +94,16 @@ export function parseTitle(title: string, disambiguation?: string): ParsedTitle 
   // "GIPSY WOMAN CUMBIA REMIX !": whose it is cannot be told from the song's own words, but it is not the original.
   song = song.replace(/\s+(remix|rmx|boot ?leg|flip|mash[- ]?up|re-?work|re-?edit)\W*$/i, (_, word: string) => (said.push(word), ''))
   song = song.replace(/\s+(?:feat|ft|featuring)\.?\s+(.+)$/i, (_, who: string) => (guests.push(...splitNames(who)), ''))
-  if (disambiguation) consider(disambiguation)
+  if (disambiguation && addsSomething(disambiguation, said)) consider(disambiguation)
 
   song = song.replace(/\s+/g, ' ').trim() || title.trim()
   return { song, version: versionOf(said), guests }
+}
+
+/** A side note that only repeats what the title says ("Raztha Remix", and beside it "remix") is not worth writing twice. */
+function addsSomething(note: string, said: string[]): boolean {
+  const known = said.flatMap((s) => traitsOf(plain(s)))
+  return nameLeft(plain(note)) !== '' || traitsOf(plain(note)).some((t) => !known.includes(t))
 }
 
 function traitsOf(flat: string): VersionTrait[] {

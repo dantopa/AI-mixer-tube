@@ -1,0 +1,94 @@
+import { useSignal } from '@preact/signals'
+import { useEffect, useMemo } from 'preact/hooks'
+import type { Booth } from '../../app/booth.ts'
+import type { Tape } from '../../app/tape.ts'
+import { SAMPLE_RATE } from '../../core/audio.ts'
+import type { TapeFormat } from '../../platform/workers/tape.protocol.ts'
+import { Icon } from '../bits/Icon.tsx'
+import { Sheet } from '../bits/Sheet.tsx'
+import face from '../brand/face.svg'
+import { close } from '../sheets.ts'
+import { clock } from '../words.ts'
+
+/** The whole set in one file, to keep or to send. */
+export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
+  const format = useSignal<TapeFormat>('mp3')
+  const plan = booth.plan.value
+  const now = tape.state.value
+  const file = now.state === 'done' ? now.file : null
+  const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
+  const ready = plan !== null && plan.songs.length > 0 && plan.songs.every((id) => booth.analysisOf(id))
+  const credited = booth.songs.value.filter((s) => s.credit && plan?.songs.includes(s.id))
+  const share = file && navigator.canShare?.({ files: [file] }) ? () => void navigator.share({ files: [file], title: file.name }).catch(() => {}) : null
+
+  return (
+    <Sheet title="Guardar el enganchado" onClose={close}>
+      {now.state === 'recording' ? (
+        <>
+          <p class="lead">Lo está grabando de punta a punta. Podés seguir escuchando.</p>
+          <div class="recording" style={{ '--at': now.share }} role="progressbar" aria-label="Grabando" aria-valuenow={Math.round(now.share * 100)}>
+            <img src={face} alt="" width="54" height="44" />
+          </div>
+          <div class="actions">
+            <button type="button" onClick={() => tape.cancel()}>
+              <Icon name="close" /> Cancelar
+            </button>
+          </div>
+        </>
+      ) : file ? (
+        <>
+          <p class="lead">
+            Listo: {file.name}, {size(file.size)}.
+          </p>
+          <div class="try">
+            {share && (
+              <button type="button" class="big" onClick={share}>
+                <Icon name="share" /> Mandarlo
+              </button>
+            )}
+            <a class={share ? 'big ghost' : 'big'} href={url!} download={file.name}>
+              <Icon name="save" /> Bajarlo
+            </a>
+          </div>
+          {credited.length > 0 && <p class="credit">Si lo compartís, nombrá a: {credited.map((s) => s.credit!.text + (s.credit!.licence ? ` (${s.credit!.licence})` : '')).join('; ')}.</p>}
+          <div class="actions">
+            <button type="button" onClick={() => tape.cancel()}>
+              <Icon name="back" /> Grabar otro
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p class="lead">
+            {plan && plan.songs.length > 0 ? `${plan.songs.length === 1 ? 'Un tema' : `${plan.songs.length} temas`}, ${clock(plan.length / SAMPLE_RATE)} de corrido.` : 'Todavía no hay nada para grabar.'} Queda tal cual suena acá, con tus retoques.
+          </p>
+          <fieldset class="choice">
+            <legend>En qué formato</legend>
+            {(
+              [
+                ['mp3', 'MP3'],
+                ['wav', 'WAV'],
+              ] as const
+            ).map(([id, name]) => (
+              <label key={id}>
+                <input type="radio" name="format" checked={format.value === id} onChange={() => (format.value = id)} />
+                <span>{name}</span>
+              </label>
+            ))}
+            <p>{format.value === 'mp3' ? 'Liviano y suena en todos lados.' : 'Sin comprimir, para seguir trabajándolo. Pesa unas diez veces más.'}</p>
+          </fieldset>
+          {now.state === 'failed' && <p class="wrong">No se pudo grabar. Fijate que haya lugar en el aparato y probá de nuevo.</p>}
+          <div class="try">
+            <button type="button" class="big" disabled={!ready} onClick={() => tape.start(format.value)}>
+              <Icon name="save" /> Grabarlo
+            </button>
+          </div>
+          {!ready && plan && <p class="credit">Falta que termine de escuchar los temas.</p>}
+        </>
+      )}
+    </Sheet>
+  )
+}
+
+const size = (bytes: number) => (bytes > 1e9 ? `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`)

@@ -29,8 +29,10 @@ export interface Capabilities {
   keep: 'nothing' | 'session' | 'forever'
 }
 
+/** Every text in here is for the person, in their language. */
 export type ConnectionStatus =
-  | { state: 'ready'; account?: string; expiresAt?: number }
+  /** [note]: something worth knowing although all is well, such as how much room its copies take. */
+  | { state: 'ready'; account?: string; expiresAt?: number; note?: string }
   | { state: 'disconnected' }
   /** The permission ran out and only a tap of the user can renew it. */
   | { state: 'expired' }
@@ -61,6 +63,8 @@ export interface SourceTrack {
   id: string
   title: string
   artists: string[]
+  /** What the source knows about which version it is and the title may not say: "remix", "live at Luna Park". */
+  versionNote?: string
   album?: string
   albumArtist?: string
   year?: number
@@ -97,8 +101,11 @@ export interface ScanPage {
 export type Playable =
   /** The app reads the bytes itself: the address must allow it (CORS) and need no secret header. */
   | { kind: 'audio'; url: string; mimeType: string; expiresAt?: number; sizeBytes?: number }
-  /** The connector already has the bytes (a local file), or had to fetch them itself because that takes its token. */
-  | { kind: 'blob'; blob: Blob; mimeType: string }
+  /**
+   * The connector already has the bytes, or had to fetch them itself because that takes its token. [atHand]: asking again
+   * costs nothing (a file on this device), so there is no point in keeping a copy.
+   */
+  | { kind: 'blob'; blob: Blob; mimeType: string; atHand?: boolean }
   /** Sounds inside somebody else's player. There are no bytes, so it can never enter a deck. */
   | { kind: 'external-player'; playerId: string; ref: string }
 
@@ -109,18 +116,34 @@ export interface PlayableRequest {
   onProgress?: (received: number, total?: number) => void
 }
 
+/** Files somebody handed over, and the ones that could not be taken: [why] is for the person. */
+export interface Handover {
+  tracks: SourceTrack[]
+  refused: { name: string; why: string }[]
+}
+
 export interface SourceConnector {
   readonly id: SourceId
   readonly name: string
+  /** One line about what it gives, for somebody who has never heard of it. */
+  readonly blurb?: string
   readonly apiVersion: string
   readonly capabilities: Capabilities
+  /** It gives nothing until the user connects it. */
+  readonly connects?: boolean
   status(): ConnectionStatus
   /** May open a window of the source, so the app calls it from a tap. */
   connect(signal?: AbortSignal): Promise<ConnectionStatus>
   disconnect(): Promise<void>
   search?(query: TrackQuery, signal?: AbortSignal): Promise<SearchPage>
   scan?(cursor?: string, signal?: AbortSignal): Promise<ScanPage>
-  pick?(signal?: AbortSignal): Promise<SourceTrack[]>
+  pick?(signal?: AbortSignal): Promise<Handover>
+  /** Takes files dropped on the page, or chosen in the system's dialog. */
+  take?(files: File[]): Promise<Handover>
+  /** This song can be played right now, whatever `status` says: its file is open, or there is a copy on this device. */
+  holds?(sourceTrackId: string): boolean
+  /** The person took this song out of the catalogue: whatever is kept of it can go. */
+  forget?(sourceTrackId: string): Promise<void>
   /** Every failure is a `SourceError`, except the caller's own cancellation (an `AbortError`). */
   getPlayable(sourceTrackId: string, request: PlayableRequest): Promise<Playable>
   /** Tells when the status changes on its own: a permission that ran out, a plugin that died. */

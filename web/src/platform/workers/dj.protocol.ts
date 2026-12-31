@@ -9,11 +9,16 @@ export type ToDj =
   | { type: 'learn'; id: string; analysis: Analysis }
   | { type: 'order'; ids: string[] }
   | { type: 'taste'; taste: Taste }
-  | { type: 'wish'; from: string; to: string; wish: Wish | null }
+  /** With [hear], that change is played from so many seconds before it, whatever was playing. */
+  | { type: 'wish'; from: string; to: string; wish: Wish | null; hear?: number }
+  /** Asks for the DJ's other ideas for that change. */
+  | { type: 'others'; from: string; to: string }
   | { type: 'mix-now' }
   /** The sound of a song it asked for ('needs'). */
   | { type: 'sound'; id: string; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer> }
   | { type: 'no-sound'; id: string }
+  /** Songs the person is working on: their sound stays at hand wherever the music is. */
+  | { type: 'hold'; ids: string[] }
   | { type: 'seek'; frame: number }
   /** Seconds of finished sound to keep in front of the speaker. */
   | { type: 'ahead'; seconds: number }
@@ -21,6 +26,7 @@ export type ToDj =
 /** News from the DJ to the page. */
 export type FromDj =
   | { type: 'planned'; plan: PlannedSet }
+  | { type: 'others'; from: string; to: string; transitions: Transition[] }
   /** It will want this song soon: decode it. */
   | { type: 'needs'; ids: string[] }
   | { type: 'waiting'; id: string | null }
@@ -35,4 +41,6 @@ export interface PlannedSet {
   /** Set frames of every beat of every mix. */
   clocks: Float64Array[]
   length: number
+  /** The music jumped here while planning it. */
+  jumped?: number
 }

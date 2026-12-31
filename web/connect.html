@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <!-- The nonce in the address is nobody else's business. -->
+    <meta name="referrer" content="origin" />
+    <title>Google Drive · Bagracho</title>
+    <style>
+      * { box-sizing: border-box }
+      body { margin: 0; min-height: 100dvh; display: grid; place-content: center; padding: 2rem; background: #06060d; color: #f7efe3; font: 1.0625rem/1.5 system-ui, sans-serif }
+      main { max-width: 26rem }
+      h1 { margin: 0 0 .75rem; font-size: 1.75rem; line-height: 1.15; letter-spacing: -.02em }
+      p { margin: 0 0 1.5rem; color: #b9b4b0 }
+      button { min-height: 3rem; padding: 0 1.5rem; border: 0; border-radius: 1.5rem; background: #ff8a1f; color: #06060d; font: inherit; font-weight: 700; cursor: pointer }
+      button:disabled { opacity: .45; cursor: progress }
+      button:focus-visible { outline: 3px solid #f7efe3; outline-offset: 3px }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Elegí los temas de tu Drive</h1>
+      <p id="text" role="status">Google te va a pedir permiso. Bagracho solo va a poder abrir los temas que elijas: ni uno más.</p>
+      <button id="go" type="button" disabled>Abrir mi Drive</button>
+    </main>
+    <script type="module" src="/src/sources/connectors/drive/page.ts"></script>
+  </body>
+</html>

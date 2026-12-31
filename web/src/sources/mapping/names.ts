@@ -24,13 +24,13 @@ export function artistWords(names: string[]): Set<string> {
  * How much two lists of artists agree, 0..1: the share of the shorter one that is in the longer one. Sources disagree on
  * whom to credit ("Damas Gratis" / "Damas Gratis, Viru Kumbieron"), so the guests of one side do not count against it.
  */
-export function artistsAgree(a: string[], b: string[]): number {
-  const wa = artistWords(a)
-  const wb = artistWords(b)
-  if (wa.size === 0 || wb.size === 0) return 0
+export const artistsAgree = (a: string[], b: string[]): number => wordsAgree(artistWords(a), artistWords(b))
+
+export function wordsAgree(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0
   let shared = 0
-  for (const w of wa) if (wb.has(w)) shared++
-  return shared / Math.min(wa.size, wb.size)
+  for (const w of a) if (b.has(w)) shared++
+  return shared / Math.min(a.size, b.size)
 }
 
 /** 1 = the same letters; below, how few edits apart they are. */

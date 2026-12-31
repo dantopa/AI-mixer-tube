@@ -4,6 +4,7 @@ import { SAMPLE_RATE } from '../core/audio.ts'
 import { pairKey, type Taste, type Wish } from '../core/mix/director.ts'
 import { bestOrder, stepCost } from '../core/mix/order.ts'
 import { compileSet, type CompiledSet, type SetSong } from '../core/mix/set.ts'
+import type { Transition } from '../core/mix/transition.ts'
 import { decode, UnplayableError } from '../platform/audio/decode.ts'
 import { Output } from '../platform/audio/output.ts'
 import { Drawer } from '../platform/storage/drawer.ts'
@@ -278,8 +279,13 @@ export class Booth {
 
   /** Jumps to a few seconds before a change, to hear it coming, and remembers where the music was. */
   hearChange(change: { enters: number }, before = 5): void {
-    if (this.cameFrom.value === null && this.started) this.cameFrom.value = this.heard()
+    this.leave()
     this.seek(change.enters - before * SAMPLE_RATE)
+  }
+
+  /** Remembers where the music was, the first time it is taken somewhere else. */
+  private leave(): void {
+    if (this.cameFrom.value === null && this.started) this.cameFrom.value = this.heard()
   }
 
   goBack(): void {
@@ -317,13 +323,30 @@ export class Booth {
 
   // ---- how it mixes ---------------------------------------------------------------------------------------------------
 
-  /** The person's word on the change between two songs; null leaves it to the DJ again. */
-  wish(from: string, to: string, wish: Wish | null): void {
+  /**
+   * The person's word on the change between two songs; null leaves it to the DJ again. With [hear] it is played at once,
+   * from that many seconds before the change.
+   */
+  wish(from: string, to: string, wish: Wish | null, hear?: number): void {
     const next = new Map(this.wishes.value)
     if (wish) next.set(pairKey(from, to), wish)
     else next.delete(pairKey(from, to))
     this.wishes.value = next
-    this.tell({ type: 'wish', from, to, wish })
+    if (hear !== undefined) this.leave()
+    this.tell({ type: 'wish', from, to, wish, hear })
+  }
+
+  /** Keeps the sound of some songs at hand while the person tries things with them; call it with none when they are done. */
+  hold(ids: string[]): void {
+    this.tell({ type: 'hold', ids })
+  }
+
+  /** Other ideas of the DJ for that change, best first. */
+  others(from: string, to: string): Promise<Transition[]> {
+    return new Promise((resolve) => {
+      this.asking = { key: pairKey(from, to), resolve }
+      this.tell({ type: 'others', from, to })
+    })
   }
 
   wishFor(from: string, to: string): Wish | undefined {
@@ -335,6 +358,11 @@ export class Booth {
     return h?.state === 'ready' ? h.analysis : null
   }
 
+  /** What a song is playing with until it has been heard whole. */
+  sketchOf(id: string): Analysis | null {
+    return this.sketches.get(id) ?? null
+  }
+
   /** Something to draw a song with, from the first second. */
   waveOf(id: string): Uint8Array | null {
     const h = this.hearing.value.get(id)
@@ -344,6 +372,7 @@ export class Booth {
   // ---- behind the desk ------------------------------------------------------------------------------------------------
 
   private asked = 0
+  private asking: { key: string; resolve: (t: Transition[]) => void } | null = null
 
   private tell(m: ToDj, transfer: Transferable[] = []): void {
     if (m.type === 'seek') this.asked = m.frame
@@ -357,7 +386,11 @@ export class Booth {
   private fromDj(m: FromDj): void {
     switch (m.type) {
       case 'planned':
+        if (m.plan.jumped !== undefined) this.asked = m.plan.jumped
         this.plan.value = m.plan
+        break
+      case 'others':
+        if (this.asking?.key === pairKey(m.from, m.to)) this.asking.resolve(m.transitions)
         break
       case 'needs':
         for (const id of m.ids) void this.deliver(id)
@@ -388,6 +421,11 @@ export class Booth {
       this.tell({ type: 'no-sound', id })
       this.hear([[id, failure(e)]])
     }
+  }
+
+  /** The sound of a song, from the very recording it was heard in. */
+  sound(id: string, signal: AbortSignal): Promise<{ left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer> }> {
+    return this.open(id, signal)
   }
 
   private async open(id: string, signal: AbortSignal, onProgress?: (share: number) => void) {

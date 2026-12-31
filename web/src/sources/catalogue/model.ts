@@ -47,6 +47,10 @@ export interface Recording {
   artworkUrl?: string
   origin: Origin
   addedAt: number
+  /** When its official names were last looked for. */
+  askedAt?: number
+  /** The user said it was that other one all along. What still asks for this id gets the other. */
+  mergedInto?: RecordingId
 }
 
 export type MatchMethod =
@@ -82,6 +86,8 @@ export interface Link {
   /** Seen in the last complete scan of its source. */
   present: boolean
   seenAt: number
+  /** Names the exact bytes it gave the last time it was opened. */
+  audio?: string
 }
 
 export type LinkKey = `${SourceId}\u0000${string}`
@@ -95,4 +101,15 @@ export type Measure =
   | { kind: 'bpm'; value: number; origin: 'analysis' | 'source'; sourceId?: SourceId; confidence: number; at: number }
   | { kind: 'key'; value: MusicalKey; origin: 'analysis' | 'source'; sourceId?: SourceId; confidence: number; at: number }
 
-export type PreferenceScope = 'recording' | 'album' | 'artist'
+/** How far a scan got, so that it goes on from there after closing the app. */
+export interface ScanState {
+  sourceId: SourceId
+  /** The person wants it running: it picks itself up when it can. */
+  wanted: boolean
+  cursor?: string
+  found: number
+  total?: number
+  /** When this pass over the library began: what has not been seen since is gone from the source. */
+  startedAt: number
+  finishedAt?: number
+}
