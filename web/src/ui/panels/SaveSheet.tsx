@@ -21,7 +21,12 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
     const state = booth.hearing.value.get(s.id)?.state
     return state === 'queued' || state === 'opening' || state === 'listening'
   }).length
-  const credited = booth.songs.value.filter((s) => s.credit && plan?.songs.includes(s.id))
+  // Each one once: a whole record may be in the set.
+  const credits = new Set(
+    booth.songs.value.flatMap((s) =>
+      s.credit && plan?.songs.includes(s.id) ? [s.credit.text + (s.credit.licence ? ` (${s.credit.licence})` : '')] : [],
+    ),
+  )
   const send = file && canSend(file) ? () => void navigator.share({ files: [file], title: file.name }).catch(() => {}) : null
 
   return (
@@ -59,12 +64,7 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
               <Icon name="save" /> Bajarlo
             </button>
           </div>
-          {credited.length > 0 && (
-            <p class="credit">
-              Si lo compartís, nombrá a:{' '}
-              {credited.map((s) => s.credit!.text + (s.credit!.licence ? ` (${s.credit!.licence})` : '')).join('; ')}.
-            </p>
-          )}
+          {credits.size > 0 && <p class="credit">Si lo compartís, nombrá a: {[...credits].join('; ')}.</p>}
           <div class="actions">
             <button type="button" onClick={() => tape.cancel()}>
               <Icon name="back" /> Grabar otro

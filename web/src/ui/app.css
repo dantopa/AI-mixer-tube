@@ -105,6 +105,12 @@ svg {
   white-space: nowrap;
 }
 
+/* It comes after everything, where even one pixel would make the page scroll. */
+#said {
+  position: fixed;
+  top: 0;
+}
+
 .dragging,
 .dragging * {
   cursor: grabbing !important;
