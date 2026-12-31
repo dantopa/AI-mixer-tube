@@ -1,4 +1,5 @@
 import { SAMPLE_RATE } from '../../core/audio.ts'
+import { giveBack } from '../memory.ts'
 
 export class UnplayableError extends Error {
   constructor(cause: unknown) {
@@ -25,5 +26,11 @@ export async function decode(bytes: ArrayBuffer): Promise<{ left: Float32Array<A
     return x
   }
   const left = channel(0)
-  return { left, right: audio.numberOfChannels > 1 ? channel(1) : left.slice() }
+  const right = audio.numberOfChannels > 1 ? channel(1) : left.slice()
+  try {
+    for (let i = 0; i < audio.numberOfChannels; i++) giveBack(audio.getChannelData(i))
+  } catch {
+    // This browser does not let go of them before it wants to.
+  }
+  return { left, right }
 }

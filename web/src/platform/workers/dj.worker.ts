@@ -4,6 +4,7 @@ import { SetRenderer } from '../../core/engine/renderer.ts'
 import { HOP, type ReadSource } from '../../core/engine/vocoder.ts'
 import { Director, playingIndex, setFrame, sourceTime } from '../../core/mix/director.ts'
 import { CHUNK, type FromSpeaker, type ToSpeaker } from '../audio/protocol.ts'
+import { giveBack } from '../memory.ts'
 import type { FromDj, ToDj } from './dj.protocol.ts'
 
 /**
@@ -106,7 +107,7 @@ function handle(m: ToDj): void {
       sounds.set(m.id, song.read)
       asked.delete(m.id)
       fill()
-      void pack(song)
+      void pack(song).then(() => giveBack(m.left, m.right))
       break
     }
     case 'no-sound':

@@ -235,6 +235,24 @@ describe('the desk', () => {
     }
   })
 
+  it('lets the ear go when there is nothing left to listen to, and calls it back for more', async () => {
+    venue = await Venue.open({ earTakes: 3 })
+    const { booth } = venue
+    expect(venue.earIsIn).toBe(false)
+    booth.add([venue.song('a', { bpm: 92, seed: 3, arrangement: SHORT })])
+    await venue.run(1)
+    expect(venue.earIsIn).toBe(true)
+    await venue.until(() => booth.analysisOf('a') !== null, 10)
+    // A little patience: people add songs one after another.
+    await venue.run(3)
+    expect(venue.earIsIn).toBe(true)
+    await venue.run(3)
+    expect(venue.earIsIn).toBe(false)
+    booth.add([venue.song('b', { bpm: 95, seed: 9, root: 5, arrangement: SHORT })])
+    await venue.until(() => booth.analysisOf('b') !== null, 10)
+    expect(booth.plan.value!.songs).toHaveLength(2)
+  })
+
   it('forgets what was changed by hand when it is cleared', async () => {
     venue = await Venue.open()
     await threeSongs()
@@ -425,5 +443,48 @@ describe('jumping around', () => {
     await venue.until(() => venue.sounding, 15)
     expect(Math.abs(booth.heard() - stuck) / SAMPLE_RATE).toBeLessThan(0.1)
     expect(booth.waitingFor.value).toBeNull()
+  })
+})
+
+describe('recording the set', () => {
+  it('writes it whole, a song without a pulse included', async () => {
+    venue = await Venue.open()
+    const { Tape } = await import('../src/app/tape.ts')
+    const { booth } = venue
+    const tape = new Tape(booth)
+    expect(tape.ready).toBe(false)
+    venue.earTakes = 4
+    booth.add([
+      venue.song('talk', { bpm: 92, seed: 3, arrangement: SHORT }, 'no-beat'),
+      venue.song('b', { bpm: 95, seed: 9, root: 5, arrangement: SHORT }),
+    ])
+    await venue.run(0.5)
+    await booth.play()
+    // Of a song that is still being listened to there is only a sketch: too soon.
+    await venue.run(1)
+    expect(tape.ready).toBe(false)
+    await venue.run(9)
+    expect(booth.plan.value!.songs).toEqual(['talk', 'b'])
+    expect(tape.ready).toBe(true)
+    tape.start('wav')
+    await venue.until(() => tape.state.value.state !== 'recording', 60)
+    const done = tape.state.value
+    if (done.state !== 'done') throw new Error(JSON.stringify(done))
+    expect(done.file.name).toMatch(/\.wav$/)
+    // Two channels of 16 bits, up to the end of the last block.
+    const frames = (done.file.size - 44) / 4
+    expect(frames).toBeGreaterThanOrEqual(booth.plan.value!.length)
+    expect(frames).toBeLessThan(booth.plan.value!.length + SAMPLE_RATE)
+  })
+
+  it('says which song it could not have again', async () => {
+    venue = await Venue.open()
+    const { Tape } = await import('../src/app/tape.ts')
+    await threeSongs(SHORT)
+    const tape = new Tape(venue.booth)
+    venue.shelf.files.set('c', null)
+    tape.start('wav')
+    await venue.until(() => tape.state.value.state !== 'recording', 60)
+    expect(tape.state.value).toEqual({ state: 'failed', missing: 'c' })
   })
 })

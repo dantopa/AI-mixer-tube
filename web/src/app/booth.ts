@@ -76,6 +76,9 @@ const LONGEST = 20 * 60
 /** For songs whose length nobody knows before opening them: as much as LONGEST takes in the heaviest usual format. */
 const HEAVIEST = 220e6
 
+/** Milliseconds the ear stays around with nothing to do. */
+const EAR_WAITS = 5000
+
 /** A phone or a tablet: small battery, no fan. */
 const HANDHELD = matchMedia('(pointer: coarse)').matches
 
@@ -123,7 +126,9 @@ export class Booth {
 
   readonly library: Library
   private readonly dj: Worker
-  private readonly ear: Worker
+  /** Only while there is something to listen to: the network takes hundreds of megabytes and never gives them back. */
+  private ear: Worker | null = null
+  private earRest: ReturnType<typeof setTimeout> | undefined
   private output: Promise<Output> | null = null
   private speaker: Output | null = null
   private readonly analyses = new Drawer<Analysis>('analyses')
@@ -152,15 +157,8 @@ export class Booth {
   constructor(library: Library) {
     this.library = library
     this.dj = new Worker(new URL('../platform/workers/dj.worker.ts', import.meta.url), { type: 'module', name: 'dj' })
-    this.ear = new Worker(new URL('../platform/workers/ear.worker.ts', import.meta.url), { type: 'module', name: 'ear' })
     this.dj.onmessage = ({ data }: MessageEvent<FromDj>) => this.fromDj(data)
-    this.ear.onmessage = ({ data }: MessageEvent<FromEar>) => this.fromEar(data)
-    for (const worker of [this.dj, this.ear]) {
-      worker.onerror = (e) => {
-        console.error('[booth]', e.message || 'a thread could not start')
-        this.notice.value = 'Algo no cargó bien. Recargá la página'
-      }
-    }
+    this.dj.onerror = this.broken
 
     this.set = computed(() => {
       const plan = this.plan.value
@@ -634,7 +632,7 @@ export class Booth {
       songs.findIndex((s) => s.id === this.now.value.id),
     )
     const next = songs.slice(from).find(pending) ?? songs.find(pending)
-    if (!next) return
+    if (!next) return this.restEar()
     const { id } = next
     const busy = (this.busy = { job: ++this.job, id, stop: new AbortController(), since: performance.now() })
     const { signal } = busy.stop
@@ -642,6 +640,8 @@ export class Booth {
     try {
       const before = this.heardIn.get(id)
       if (before && (await this.recall(id, before))) return this.done(busy.job)
+      // It gets ready while the song comes.
+      this.wakeEar()
       const { left, right, audio } = await this.open(id, signal, (share) => {
         if (!signal.aborted) this.hear([[id, { state: 'opening', share }]])
       })
@@ -651,11 +651,35 @@ export class Booth {
       signal.throwIfAborted()
       this.hear([[id, { state: 'listening', share: 0 }]])
       this.fresh = this.opens(id) ? { id, left: left.slice(), right: right.slice() } : null
-      this.ear.postMessage({ type: 'listen', job: busy.job, left, right } satisfies ToEar, [left.buffer, right.buffer])
+      this.wakeEar().postMessage({ type: 'listen', job: busy.job, left, right } satisfies ToEar, [left.buffer, right.buffer])
     } catch (e) {
       if (!signal.aborted) this.fail(id, failure(e))
       this.done(busy.job)
     }
+  }
+
+  private wakeEar(): Worker {
+    clearTimeout(this.earRest)
+    if (!this.ear) {
+      this.ear = new Worker(new URL('../platform/workers/ear.worker.ts', import.meta.url), { type: 'module', name: 'ear' })
+      this.ear.onmessage = ({ data }: MessageEvent<FromEar>) => this.fromEar(data)
+      this.ear.onerror = this.broken
+    }
+    return this.ear
+  }
+
+  /** Nothing left to listen to. It waits a little, in case more songs are on their way. */
+  private restEar(): void {
+    clearTimeout(this.earRest)
+    this.earRest = setTimeout(() => {
+      this.ear?.terminate()
+      this.ear = null
+    }, EAR_WAITS)
+  }
+
+  private readonly broken = (e: ErrorEvent): void => {
+    console.error('[booth]', e.message || 'a thread could not start')
+    this.notice.value = 'Algo no cargó bien. Recargá la página'
   }
 
   /** Leaves the song being listened to halfway and goes on with whatever is next. */
@@ -663,7 +687,7 @@ export class Booth {
     const { busy } = this
     if (!busy) return
     busy.stop.abort()
-    this.ear.postMessage({ type: 'cancel', job: busy.job } satisfies ToEar)
+    this.ear?.postMessage({ type: 'cancel', job: busy.job } satisfies ToEar)
     this.busy = null
     this.fresh = null
     void this.listen()

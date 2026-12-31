@@ -4,9 +4,9 @@ import type { DeckAudio, DeckRequest, Library, Source, Tune } from '../../src/ap
 import { sketch, type Analysis } from '../../src/core/analysis/analyze.ts'
 import { SAMPLE_RATE } from '../../src/core/audio.ts'
 import { playingIndex, sourceTime } from '../../src/core/mix/director.ts'
-import type { FromSpeaker, ToSpeaker } from '../../src/platform/audio/protocol.ts'
 import type { FromDj, ToDj } from '../../src/platform/workers/dj.protocol.ts'
 import type { FromEar, ToEar } from '../../src/platform/workers/ear.protocol.ts'
+import type { ToTape } from '../../src/platform/workers/tape.protocol.ts'
 import { playSong, type Song, type SongSpec } from './band.ts'
 import { analysisOf } from './known.ts'
 
@@ -50,6 +50,11 @@ export class Venue {
     const tune: Tune = { id, title: id, artist: '', offers: [{ source: 'shelf', name: 'El estante', available: true, mixable: true }] }
     this.shelf.tunes.set(id, tune)
     return tune
+  }
+
+  /** Whether the ear's thread exists: it is what takes the most memory. */
+  get earIsIn(): boolean {
+    return world.ears > 0
   }
 
   set earTakes(seconds: number) {
@@ -206,6 +211,7 @@ const world = {
   ports: [] as MessagePort[],
   drawers: new Map<string, unknown>(),
   jobs: [] as { job: number; at: number; tell: () => void }[],
+  ears: 0,
   Speaker: null as (new () => RealSpeaker) | null,
   portForSpeaker: null as MessagePort | null,
   globals: globalThis as unknown as Record<string, unknown>,
@@ -236,7 +242,7 @@ const world = {
     this.close()
     vi.resetModules()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] })
-    Object.assign(this, { earTakes, latency, speaker: null, listeners: [], jobs: [], drawers: new Map() })
+    Object.assign(this, { earTakes, latency, speaker: null, listeners: [], jobs: [], ears: 0, drawers: new Map() })
     this.document.hidden = false
     const listen = (type: string, f: () => void) => this.listeners.push({ type, f })
     Object.assign(globalThis, {
@@ -318,38 +324,45 @@ class Plug {
   }
 }
 
-/** The DJ's thread is the real one, at the other end of a real line. The ear is somebody who already knows the songs. */
+/** The DJ and the recorder are the real ones, at the other end of a real line. The ear is somebody who already knows the songs. */
 class Thread {
   onmessage: ((e: { data: unknown }) => void) | null = null
   onerror: unknown = null
   private readonly line = world.channel()
-  private readonly isDj: boolean
+  private readonly name: string
 
   constructor(_: URL, { name }: { name: string }) {
-    this.isDj = name === 'dj'
+    this.name = name
     this.line.port1.onmessage = ({ data }) => this.onmessage?.({ data })
-    if (this.isDj) world.djIsIn = this.start()
+    if (name === 'dj') world.djIsIn = this.start(() => import('../../src/platform/workers/dj.worker.ts'))
+    else if (name === 'tape') void this.start(() => import('../../src/platform/workers/tape.worker.ts'))
+    else world.ears++
   }
 
-  postMessage(m: ToDj | ToEar, transfer: Transferable[] = []) {
-    if (!this.isDj) return this.listen(m as ToEar)
-    if (m.type !== 'sound' && m.type !== 'speaker') world.venue?.toDj.push(m as ToDj)
+  postMessage(m: ToDj | ToEar | ToTape, transfer: Transferable[] = []) {
+    if (this.name === 'ear') return this.listen(m as ToEar)
+    if (this.name === 'dj' && m.type !== 'sound' && m.type !== 'speaker') world.venue?.toDj.push(m as ToDj)
     this.line.port1.postMessage(m, transfer as MessagePort[])
   }
 
-  private async start() {
+  terminate() {
+    this.onmessage = null
+    if (this.name === 'ear') world.ears--
+  }
+
+  private async start(code: () => Promise<unknown>) {
     const { port2 } = this.line
     const early: MessageEvent[] = []
     const self = {
       onmessage: null as ((e: MessageEvent) => void) | null,
       postMessage: (m: FromDj, transfer: Transferable[] = []) => {
-        world.venue?.fromDj.push(m)
+        if (this.name === 'dj') world.venue?.fromDj.push(m)
         port2.postMessage(m, transfer as MessagePort[])
       },
     }
     port2.onmessage = (e) => (self.onmessage ? self.onmessage(e) : early.push(e))
     Object.assign(globalThis, { self })
-    await import('../../src/platform/workers/dj.worker.ts')
+    await code()
     for (const e of early) self.onmessage!(e)
   }
 
@@ -373,5 +386,3 @@ class Thread {
     })
   }
 }
-
-export type { FromSpeaker, ToSpeaker }

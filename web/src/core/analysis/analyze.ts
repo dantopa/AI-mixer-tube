@@ -99,6 +99,8 @@ export interface AnalysisWatcher {
   progress?(step: AnalysisStep, share: number): void
   /** The drawing of the song, long before the rest is known. */
   wave?(wave: Uint8Array<ArrayBuffer>): void
+  /** The samples are not looked at any more: what takes longest is still to come, and works from what has been written down. */
+  samplesDone?(): void
 }
 
 export async function analyze(pcm: Pcm, net: BeatNet, watcher: AnalysisWatcher = {}): Promise<Analysis> {
@@ -114,6 +116,7 @@ export async function analyze(pcm: Pcm, net: BeatNet, watcher: AnalysisWatcher =
   onProgress?.('listening', 0.5)
   const loud = loudness(pcm)
   const notes = chroma(mono)
+  watcher.samplesDone?.()
   onProgress?.('beats', 0)
   const logits = await trackBeats(net, mel, CHUNK, (share) => onProgress?.('beats', share))
   onProgress?.('structure', 0)

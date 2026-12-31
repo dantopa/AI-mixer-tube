@@ -8,7 +8,7 @@ import { Icon } from '../bits/Icon.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
 import face from '../brand/face.svg'
 import { close } from '../sheets.ts'
-import { clock } from '../words.ts'
+import { clock, plainTitle } from '../words.ts'
 
 /** The whole set in one file, to keep or to send. */
 export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
@@ -16,7 +16,11 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
   const plan = booth.plan.value
   const now = tape.state.value
   const file = now.state === 'done' ? now.file : null
-  const ready = plan !== null && plan.songs.length > 0 && plan.songs.every((id) => booth.analysisOf(id))
+  const { ready } = tape
+  const waiting = booth.songs.value.filter((s) => {
+    const state = booth.hearing.value.get(s.id)?.state
+    return state === 'queued' || state === 'opening' || state === 'listening'
+  }).length
   const credited = booth.songs.value.filter((s) => s.credit && plan?.songs.includes(s.id))
   const send = file && canSend(file) ? () => void navigator.share({ files: [file], title: file.name }).catch(() => {}) : null
 
@@ -94,13 +98,25 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
                 : 'Sin comprimir, para seguir trabajándolo. Pesa unas diez veces más.'}
             </p>
           </fieldset>
-          {now.state === 'failed' && <p class="wrong">No se pudo grabar. Fijate que haya lugar en el aparato y probá de nuevo.</p>}
+          {now.state === 'failed' && (
+            <p class="wrong">
+              {now.missing
+                ? `No pude volver a traer ${plainTitle(now.missing)}, y sin ese no hay enganchado.`
+                : 'No se pudo grabar. Fijate que haya lugar en el aparato y probá de nuevo.'}
+            </p>
+          )}
           <div class="try">
             <button type="button" class="big" disabled={!ready} onClick={() => tape.start(format.value)}>
               <Icon name="save" /> Grabarlo
             </button>
           </div>
-          {!ready && plan && <p class="credit">Falta que termine de escuchar los temas.</p>}
+          {waiting > 0 && (
+            <p class="credit">
+              {!ready
+                ? 'Falta que termine de escuchar los temas.'
+                : `Todavía está escuchando ${waiting === 1 ? 'otro' : `otros ${waiting}`}: si esperás, ${waiting === 1 ? 'entra' : 'entran'} también.`}
+            </p>
+          )}
         </>
       )}
     </Sheet>

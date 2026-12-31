@@ -5,6 +5,7 @@ import modelUrl from '../../../models/beats.onnx?url'
 import { analyze, NoBeatError, sketch } from '../../core/analysis/analyze.ts'
 import type { BeatNet } from '../../core/analysis/beatNet.ts'
 import { MEL_BANDS } from '../../core/analysis/mel.ts'
+import { giveBack } from '../memory.ts'
 import type { FromEar, ToEar } from './ear.protocol.ts'
 
 /** The thread that listens to songs: one at a time, in the order they are asked for. */
@@ -81,9 +82,11 @@ async function listen({ job, left, right }: Extract<ToEar, { type: 'listen' }>):
         page.postMessage({ type: 'progress', job, step, share })
       },
       wave: (wave) => page.postMessage({ type: 'wave', job, wave }),
+      samplesDone: () => giveBack(left, right),
     })
     page.postMessage({ type: 'heard', job, analysis })
   } catch (e) {
+    giveBack(left, right)
     if (e instanceof CalledOff) return
     page.postMessage({
       type: 'failed',

@@ -16,6 +16,7 @@ import { compact } from '../../core/engine/compact.ts'
 import { SetRenderer } from '../../core/engine/renderer.ts'
 import { HOP, type ReadSource } from '../../core/engine/vocoder.ts'
 import { compileSet } from '../../core/mix/set.ts'
+import { giveBack } from '../memory.ts'
 import type { FromTape, TapeFormat, ToTape } from './tape.protocol.ts'
 
 /**
@@ -38,6 +39,7 @@ page.onmessage = ({ data: m }) => {
     )
   } else if (m.type === 'sound') {
     sounds.set(m.id, compact(m.left, m.right))
+    giveBack(m.left, m.right)
     asked.get(m.id)?.resolve()
   } else {
     asked.get(m.id)?.reject(new Error(`No sound for ${m.id}`))

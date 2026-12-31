@@ -3,7 +3,12 @@ import type { SetSong } from '../core/mix/set.ts'
 import type { FromTape, TapeFormat, ToTape } from '../platform/workers/tape.protocol.ts'
 import type { Booth } from './booth.ts'
 
-export type TapeState = { state: 'idle' } | { state: 'recording'; share: number } | { state: 'done'; file: File } | { state: 'failed' }
+export type TapeState =
+  | { state: 'idle' }
+  | { state: 'recording'; share: number }
+  | { state: 'done'; file: File }
+  /** [missing]: the song whose sound could not be had again, when that is why. */
+  | { state: 'failed'; missing?: string }
 
 /** Records the set as it is planned right now, without stopping the music. */
 export class Tape {
@@ -16,16 +21,25 @@ export class Tape {
     this.booth = booth
   }
 
+  /** The songs of the set as the DJ plays them; null while one of them is still being listened to, or there are none. */
+  private songs(): SetSong[] | null {
+    const songs = (this.booth.plan.value?.songs ?? []).flatMap((id) => {
+      const analysis = this.booth.playsWith(id)
+      return analysis && !analysis.sketch ? [{ id, analysis }] : []
+    })
+    return songs.length > 0 && songs.length === this.booth.plan.value!.songs.length ? songs : null
+  }
+
+  get ready(): boolean {
+    return this.songs() !== null
+  }
+
   start(format: TapeFormat): void {
     this.cancel()
     const { booth } = this
     const plan = booth.plan.value
-    if (!plan) return
-    const songs: SetSong[] = plan.songs.flatMap((id) => {
-      const analysis = booth.analysisOf(id)
-      return analysis ? [{ id, analysis }] : []
-    })
-    if (songs.length !== plan.songs.length) return
+    const songs = this.songs()
+    if (!plan || !songs) return
     const day = new Date().toLocaleDateString('sv-SE')
     const title = `Enganchado Bagracho ${day}`
     this.state.value = { state: 'recording', share: 0 }
@@ -35,6 +49,7 @@ export class Tape {
       name: 'tape',
     }))
     const tell = (m: ToTape, transfer: Transferable[] = []) => worker.postMessage(m, transfer)
+    let missing: string | undefined
     worker.onmessage = async ({ data: m }: MessageEvent<FromTape>) => {
       switch (m.type) {
         case 'needs':
@@ -42,7 +57,9 @@ export class Tape {
             const { left, right } = await booth.sound(m.id, stopped)
             tell({ type: 'sound', id: m.id, left, right }, [left.buffer, right.buffer])
           } catch {
-            if (!stopped.aborted) tell({ type: 'no-sound', id: m.id })
+            if (stopped.aborted) break
+            missing = booth.songs.value.find((s) => s.id === m.id)?.title
+            tell({ type: 'no-sound', id: m.id })
           }
           break
         case 'progress':
@@ -54,7 +71,7 @@ export class Tape {
           break
         case 'failed':
           console.error('[tape]', m.message)
-          this.state.value = { state: 'failed' }
+          this.state.value = { state: 'failed', missing }
           worker.terminate()
           break
       }
