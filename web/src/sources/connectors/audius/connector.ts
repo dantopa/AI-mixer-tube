@@ -5,6 +5,13 @@ import { parseKey } from '../../mapping/keys.ts'
 const API = 'https://api.audius.co/v1'
 const SITE = 'https://audius.co'
 const PAGE = 25
+/** It serves everything as MP3 at 320 kbps, and does not say how long an answer is going to be. */
+const BYTES_PER_SECOND = 40_000
+/**
+ * Their own host in front of all the nodes, where the API sends whoever asks for a song. Covers are asked of it too: the
+ * node that each one is said to be on was down for one in ten when measured, and this answered every time.
+ */
+const NODES = 'https://creatornode.audius.co'
 
 /** What this uses of a track, of all that the API sends (https://api.audius.co/v1, July 2025 terms). */
 export interface AudiusTrack {
@@ -97,8 +104,9 @@ function describe(t: AudiusTrack): SourceTrack {
     ...(t.album_backlink?.playlist_name && { album: t.album_backlink.playlist_name }),
     ...(t.release_date && { year: new Date(t.release_date).getUTCFullYear() }),
     durationSec: t.duration,
+    sizeBytes: t.duration * BYTES_PER_SECOND,
     ...(t.isrc && { isrc: t.isrc }),
-    ...(typeof artwork === 'string' && { artworkUrl: artwork }),
+    ...(typeof artwork === 'string' && { artworkUrl: NODES + new URL(artwork).pathname }),
     ...(t.bpm && { bpm: t.bpm }),
     ...(t.musical_key && { key: parseKey(t.musical_key) }),
     mimeType: 'audio/mpeg',

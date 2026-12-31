@@ -131,6 +131,8 @@ export interface SourceConnector {
   readonly capabilities: Capabilities
   /** It gives nothing until the user connects it. */
   readonly connects?: boolean
+  /** Its songs are on this very device. */
+  readonly here?: boolean
   status(): ConnectionStatus
   /** May open a window of the source, so the app calls it from a tap. */
   connect(signal?: AbortSignal): Promise<ConnectionStatus>

@@ -36,13 +36,13 @@ describe('the app in the hands of a person', () => {
     const stage = await Stage.open(app.browser, app.url, { ...devices['Pixel 7'] })
     const { page } = stage
     await expect.poll(() => page.getByRole('heading', { level: 1 }).textContent()).toContain('Tirale temas')
-    await page.setInputFiles('.welcome input[type=file]', files)
-    expect(await titles(page)).toEqual(['Uno', 'Dos', 'Tres'])
+    await stage.choose(files)
+    await expect.poll(() => titles(page), { timeout: 5000 }).toEqual(['Uno', 'Dos', 'Tres'])
 
     // It plays before it has finished listening.
     await page.getByRole('button', { name: 'Play', exact: true }).click()
     await page.waitForFunction(() => window.booth.heard() > 0.3 * 44_100, null, { timeout: 8000 })
-    expect(await page.evaluate(() => window.booth.hearing.value.get(window.booth.now.value.id!)!.state)).toBe('listening')
+    expect(await page.evaluate(() => window.booth.analysisOf(window.booth.now.value.id!))).toBeNull()
     await planned(page)
 
     // Another idea for the first change, heard from a little before it.
@@ -85,7 +85,7 @@ describe('the app in the hands of a person', () => {
     await page.locator('.row-song').last().click()
     await page.getByRole('button', { name: 'Sacarlo del enganchado' }).click()
     await expect.poll(() => titles(page)).toEqual(order.slice(0, 2))
-    expect(await page.evaluate(() => window.booth.dry)).toBeLessThanOrEqual(1)
+    expect(await page.evaluate(() => window.booth.dry)).toBe(0)
     expect(stage.complaints).toEqual([])
     await stage.close()
   })

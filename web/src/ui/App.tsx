@@ -1,6 +1,7 @@
 import { useSignal, useSignalEffect } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import type { Booth } from '../app/booth.ts'
+import type { Listener } from '../app/listener.ts'
 import type { Tape } from '../app/tape.ts'
 import { Icon } from './bits/Icon.tsx'
 import word from './brand/word.svg'
@@ -9,13 +10,14 @@ import { AddSheet } from './panels/AddSheet.tsx'
 import { JointSheet } from './panels/JointSheet.tsx'
 import { SaveSheet } from './panels/SaveSheet.tsx'
 import { SongSheet } from './panels/SongSheet.tsx'
+import { SourcesSheet } from './panels/SourcesSheet.tsx'
 import { TouchSheet } from './panels/TouchSheet.tsx'
 import { open, sheet } from './sheets.ts'
 import { SetList } from './set/SetList.tsx'
 import { Stage } from './stage/Stage.tsx'
 import { Welcome } from './Welcome.tsx'
 
-export function App({ booth, tape }: { booth: Booth; tape: Tape }) {
+export function App({ booth, tape, listener }: { booth: Booth; tape: Tape; listener: Listener }) {
   const empty = booth.songs.value.length === 0
   const dropping = useFileDrop((files) => void take(booth, files))
   useEffect(() => shortcuts(booth), [])
@@ -23,7 +25,9 @@ export function App({ booth, tape }: { booth: Booth; tape: Tape }) {
     <div class={empty ? 'app empty' : 'app'}>
       {!empty && (
         <header class="top">
-          <img src={word} alt="Bagracho DJ" width="112" height="34" />
+          <h1>
+            <img src={word} alt="Bagracho DJ" width="112" height="34" />
+          </h1>
           <button type="button" class="pill" onClick={() => open({ kind: 'add' })}>
             <Icon name="plus" size={20} /> Sumar
           </button>
@@ -41,7 +45,7 @@ export function App({ booth, tape }: { booth: Booth; tape: Tape }) {
         </main>
       )}
       {!empty && <Dock booth={booth} />}
-      <Panels booth={booth} tape={tape} />
+      <Panels booth={booth} tape={tape} listener={listener} />
       <Notice booth={booth} />
       <p id="said" class="unseen" role="status" />
       {dropping && (
@@ -53,11 +57,13 @@ export function App({ booth, tape }: { booth: Booth; tape: Tape }) {
   )
 }
 
-function Panels({ booth, tape }: { booth: Booth; tape: Tape }) {
+function Panels({ booth, tape, listener }: { booth: Booth; tape: Tape; listener: Listener }) {
   const what = sheet.value
   switch (what?.kind) {
     case 'add':
-      return <AddSheet booth={booth} />
+      return <AddSheet booth={booth} listener={listener} />
+    case 'sources':
+      return <SourcesSheet booth={booth} />
     case 'touch':
       return <TouchSheet booth={booth} />
     case 'save':
@@ -90,6 +96,7 @@ export async function take(booth: Booth, files: File[]): Promise<void> {
   if (files.length === 0) return
   const { tunes, refused } = await booth.library.addFiles(files)
   booth.add(tunes)
+  booth.library.keep(tunes.map((t) => t.id))
   if (refused.length === 1) booth.notice.value = `${refused[0].name}: ${refused[0].why}`
   else if (refused.length > 1) booth.notice.value = `Dejé afuera ${refused.length} archivos. El primero, ${refused[0].name}: ${refused[0].why}`
 }

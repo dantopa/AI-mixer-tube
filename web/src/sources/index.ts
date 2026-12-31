@@ -17,7 +17,7 @@ import { hasPrivateFiles, PrivateShelf, type Shelf } from './storage/shelf.ts'
 import { IndexedStore, MemoryStore, type Store } from './storage/store.ts'
 import type { Library } from '../app/library.ts'
 
-export type { LibraryExtras, Doubt } from './library.ts'
+export type { LibraryExtras } from './library.ts'
 
 export interface LibraryOptions {
   /** Where the catalogue is written; by default, this browser. */

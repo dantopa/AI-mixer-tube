@@ -27,6 +27,15 @@ export class Stage {
     return stage
   }
 
+  /** Chooses files in the system's dialog, the way a person does. */
+  async choose(paths: string[]): Promise<void> {
+    const button = this.page.getByRole('button', { name: /^(Elegir temas|De este aparato)$/ })
+    if ((await button.count()) === 0) await this.page.getByRole('button', { name: 'Sumar', exact: true }).click()
+    const dialog = this.page.waitForEvent('filechooser')
+    await button.click()
+    await (await dialog).setFiles(paths)
+  }
+
   /** Starts taping, from silence. */
   async record(): Promise<void> {
     await this.page.evaluate(() => {
@@ -67,8 +76,12 @@ const floats = (base64: string) => {
   return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
 }
 
-/** Runs in the page before anything else: whatever is plugged into the loudspeaker is also plugged into the tape. */
+/**
+ * Runs in the page before anything else: whatever is plugged into the loudspeaker is also plugged into the tape. And files
+ * are chosen the way Safari and Firefox do it, since the test driver cannot answer Chromium's newer dialog.
+ */
 function recorder() {
+  delete (window as { showOpenFilePicker?: unknown }).showOpenFilePicker
   const tape = ((window as unknown as Taped).tape = { left: [], right: [], on: false } as Taped['tape'])
   const connect = AudioNode.prototype.connect as (this: AudioNode, ...a: unknown[]) => AudioNode
   AudioNode.prototype.connect = function (this: AudioNode, to: unknown, ...rest: unknown[]) {

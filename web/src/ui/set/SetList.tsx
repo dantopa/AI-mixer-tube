@@ -4,16 +4,20 @@ import type { Tune } from '../../app/library.ts'
 import { SAMPLE_RATE } from '../../core/audio.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { inksOf, type Ink } from '../inks.ts'
+import { useLibrary } from '../panels/useLibrary.ts'
 import { open } from '../sheets.ts'
-import { bars, clock, doing, keyInWords, plainTitle, spoken, STYLE_NAMES } from '../words.ts'
+import { bars, clock, doing, keyInWords, plainTitle, STYLE_NAMES } from '../words.ts'
 import { useSortable, useTravel } from './sortable.ts'
 
 /** The set: songs in the order they play, and between each two, how one is hooked to the other. */
 export function SetList({ booth }: { booth: Booth }) {
+  useLibrary(booth.library)
   const list = useRef<HTMLOListElement>(null)
   const songs = booth.songs.value
   const plan = booth.plan.value
-  const now = booth.now.value
+  const leading = booth.leading.value
+  const leadingIndex = booth.leadingIndex.value
+  const mixing = booth.isMixing.value
   const settled = booth.settled.value
   const inks = inksOf(songs)
   useSortable(list, (id, to) => {
@@ -37,13 +41,23 @@ export function SetList({ booth }: { booth: Booth }) {
           <span>Lo ordena él</span>
         </label>
       </header>
+      {booth.asleep().map((s) => (
+        <p key={s.id} class="asleep">
+          <span>
+            {s.name}: {s.detail ?? 'hace falta que le des permiso de nuevo'}
+          </span>
+          <button type="button" class="pill" onClick={() => void booth.wake(s.id)}>
+            Dar permiso
+          </button>
+        </p>
+      ))}
       <ol ref={list} class="songs">
         {songs.map((song, i) => {
           const at = plan?.songs.indexOf(song.id) ?? -1
           const before = at > 0 ? songs.find((s) => s.id === plan!.songs[at - 1]) : undefined
           return (
-            <li key={song.id} data-id={song.id} data-loose={i >= settled ? '' : undefined} class={song.id === now.id ? 'playing' : at >= 0 && at < now.index ? 'played' : undefined} style={{ '--ink': inks.get(song.id)!.main, '--ink-deep': inks.get(song.id)!.deep }}>
-              {before && <Joint booth={booth} index={at - 1} from={before} to={song} inks={[inks.get(before.id)!, inks.get(song.id)!]} now={now.mixing !== null && now.index === at - 1} />}
+            <li key={song.id} data-id={song.id} data-loose={i >= settled ? '' : undefined} class={song.id === leading ? 'playing' : at >= 0 && at < leadingIndex ? 'played' : undefined} style={{ '--ink': inks.get(song.id)!.main, '--ink-deep': inks.get(song.id)!.deep }}>
+              {before && <Joint booth={booth} index={at - 1} from={before} to={song} inks={[inks.get(before.id)!, inks.get(song.id)!]} now={mixing && leadingIndex === at - 1} />}
               <Row booth={booth} song={song} loose={i >= settled} />
             </li>
           )
@@ -127,7 +141,7 @@ function Joint({ booth, index, from, to, inks, now }: { booth: Booth; index: num
   const mine = booth.wishFor(from.id, to.id)
   const when = change.enters / SAMPLE_RATE
   return (
-    <button type="button" class={now ? 'joint now' : 'joint'} onClick={() => open({ kind: 'joint', from: from.id, to: to.id })} aria-haspopup="dialog" aria-label={`Enganche entre ${from.title} y ${to.title}: ${STYLE_NAMES[t.style]}, a los ${spoken(when)}`}>
+    <button type="button" class={now ? 'joint now' : 'joint'} onClick={() => open({ kind: 'joint', from: from.id, to: to.id })} aria-haspopup="dialog">
       <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
         <g fill="none" stroke-width="4.5" stroke-linecap="round">
           <path d="M28 50V21a6.5 6.5 0 0 0-13 0v5" stroke={inks[1].main} />
@@ -135,6 +149,9 @@ function Joint({ booth, index, from, to, inks, now }: { booth: Booth; index: num
         </g>
       </svg>
       <span class="joint-text">
+        <span class="unseen">
+          Enganche de {from.title} a {to.title}:
+        </span>
         <strong>{STYLE_NAMES[t.style]}</strong>
         {t.beats > 0 && <span>{bars(t.beats / 4)}</span>}
         {mine && <span class="mine">a tu gusto</span>}

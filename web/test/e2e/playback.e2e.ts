@@ -34,9 +34,9 @@ describe('the sound in a real browser', () => {
   it('plays a mix sample for sample as it was planned, without a gap', async () => {
     const stage = await Stage.open(app.browser, app.url)
     const { page } = stage
-    await page.setInputFiles('input[type=file]', Object.entries(songs).map(([name, song]) => wavFile(name, song)))
+    await stage.choose(Object.entries(songs).map(([name, song]) => wavFile(name, song)))
     await page.waitForFunction(() => window.booth.plan.value?.transitions.length === 1, null, { timeout: 45_000 })
-    const known = await pull(stage, () => ({ songs: window.booth.songs.value.map((s) => ({ id: s.id, analysis: window.booth.analysisOf(s.id)! })), transitions: window.booth.plan.value!.transitions }))
+    const known = await pull(stage, () => ({ songs: window.booth.songs.value.map((s) => ({ id: s.id, file: `${s.title}.wav`, analysis: window.booth.analysisOf(s.id)! })), transitions: window.booth.plan.value!.transitions }))
     const set = compileSet(known.songs as { id: string; analysis: Analysis }[], known.transitions as Transition[])
 
     await stage.record()
@@ -48,7 +48,7 @@ describe('the sound in a real browser', () => {
 
     // The same stretch, from the same description, rendered here.
     const from = set.spans[1].enters - 2 * SAMPLE_RATE
-    const shelf = Object.fromEntries(known.songs.map(({ id }) => [id, compact(songs[id.split('|')[0]].left, songs[id.split('|')[0]].right)]))
+    const shelf = Object.fromEntries(known.songs.map(({ id, file }) => [id, compact(songs[file].left, songs[file].right)]))
     const renderer = new SetRenderer(set.timeline, (id) => shelf[id])
     renderer.seek(from)
     const hops = Math.ceil(((mix + 3) * SAMPLE_RATE) / HOP)

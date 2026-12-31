@@ -10,7 +10,7 @@ import { Output } from '../platform/audio/output.ts'
 import { Drawer } from '../platform/storage/drawer.ts'
 import type { FromDj, PlannedSet, ToDj } from '../platform/workers/dj.protocol.ts'
 import type { FromEar, ToEar } from '../platform/workers/ear.protocol.ts'
-import { CannotPlay, type Library, type Tune } from './library.ts'
+import { CannotPlay, type Library, type Source, type Tune } from './library.ts'
 
 /** How far the DJ is with a song. */
 export type Hearing =
@@ -54,8 +54,11 @@ export interface PlannedChange {
 
 const QUIET: Now = { id: null, index: 0, second: 0, stays: 0, mixing: null, nextIn: null }
 
-/** Seconds of finished sound kept ahead of the speaker: with the page in view, and with it hidden or locked. */
-const AHEAD = { visible: 0.35, hidden: 3 }
+/**
+ * Seconds of finished sound kept ahead of the speaker. Enough for a slow phone to think a whole set over without a gap;
+ * more with the page hidden or the screen locked, when the browser gives it less to live on.
+ */
+const AHEAD = { visible: 2, hidden: 10 }
 
 /** What survives closing the page. */
 interface Desk {
@@ -90,6 +93,10 @@ export class Booth {
   /** The whole set with its curves, as the page draws it. */
   readonly set: ReadonlySignal<CompiledSet | null>
   readonly changes: ReadonlySignal<PlannedChange[]>
+  /** The parts of [now] that change with the song and not with the clock, for whatever does not show the time. */
+  readonly leading: ReadonlySignal<string | null>
+  readonly leadingIndex: ReadonlySignal<number>
+  readonly isMixing: ReadonlySignal<boolean>
   /** Songs at the top of the list that can no longer be moved: played, playing, or already being mixed in. */
   readonly settled: ReadonlySignal<number>
 
@@ -109,6 +116,8 @@ export class Booth {
   /** Decoding is what takes memory: one at a time. */
   private decoding: Promise<unknown> = Promise.resolve()
   private started = false
+  /** The first song's sound, on its way to both threads at once: it plays while it is listened to. */
+  private fresh: { id: string; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer> } | null = null
   private saving: ReturnType<typeof setTimeout> | undefined
 
   constructor(library: Library) {
@@ -133,6 +142,9 @@ export class Booth {
       const plan = this.plan.value
       return (plan?.transitions ?? []).map((_, i) => ({ from: plan!.songs[i], to: plan!.songs[i + 1], enters: plan!.spans[i + 1].enters, alone: plan!.spans[i + 1].alone }))
     })
+    this.leading = computed(() => this.now.value.id)
+    this.leadingIndex = computed(() => this.now.value.index)
+    this.isMixing = computed(() => this.now.value.mixing !== null)
     this.settled = computed(() => {
       const { id, index, mixing, nextIn } = this.now.value
       if (!id || !this.started) return 0
@@ -251,12 +263,22 @@ export class Booth {
 
   /** Must be called from a tap the first time: browsers only let sound out after one. */
   async play(): Promise<void> {
+    // Some permissions end with the visit, and only a tap can bring them back: this is one.
+    for (const s of this.asleep()) await this.wake(s.id).catch(() => {})
     if (!this.output) {
       const line = new MessageChannel()
       this.output = Output.open(line.port2)
       this.tell({ type: 'speaker', port: line.port1 }, [line.port1])
     }
-    const speaker = (this.speaker = await this.output)
+    let speaker: Output
+    try {
+      speaker = this.speaker = await this.output
+    } catch (e) {
+      console.error('[booth]', e)
+      this.output = null
+      this.notice.value = 'Este navegador no me dejó sacar sonido. Probá de nuevo'
+      return
+    }
     speaker.onStateChange(() => {
       // A call came in, or another app took the sound: show it stopped, so that one tap brings it back.
       if (speaker.state !== 'running' && this.playing.value) this.playing.value = false
@@ -270,6 +292,29 @@ export class Booth {
   async pause(): Promise<void> {
     this.playing.value = false
     await this.speaker?.run(false)
+  }
+
+  /** Sources that hold songs of the set and need the person's permission again. */
+  asleep(): Source[] {
+    const { library } = this
+    return library.sources().filter((s) => s.enabled && s.state === 'expired' && this.songs.value.some((t) => t.offers.some((o) => o.source === s.id)))
+  }
+
+  /** Asks for that permission, and tries again what failed for lack of it. Call it from a tap. */
+  async wake(source: string): Promise<void> {
+    await this.library.connect(source)
+    this.retry()
+  }
+
+  /** Another try for the songs that could not be opened: one of them, or all. */
+  retry(id?: string): void {
+    const again = this.songs.value.filter((s) => {
+      const h = this.hearing.value.get(s.id)
+      return (id === undefined || s.id === id) && h?.state === 'failed' && (h.why === 'refused' || h.why === 'error')
+    })
+    if (again.length === 0) return
+    this.hear(again.map((s) => [s.id, { state: 'queued' }]))
+    void this.listen()
   }
 
   /** To a frame of the set. */
@@ -406,6 +451,11 @@ export class Booth {
 
   /** Hands the DJ the sound of a song: the very recording it was heard in. */
   private async deliver(id: string): Promise<void> {
+    if (this.fresh?.id === id) {
+      const { left, right } = this.fresh
+      this.fresh = null
+      return this.tell({ type: 'sound', id, left, right }, [left.buffer, right.buffer])
+    }
     try {
       const before = this.heardIn.get(id)
       const { left, right, audio } = await this.open(id, new AbortController().signal)
@@ -469,6 +519,7 @@ export class Booth {
       signal.throwIfAborted()
       if (await this.recall(id, audio)) return this.done(busy.job)
       this.hear([[id, { state: 'listening', share: 0 }]])
+      this.fresh = !this.started && this.songs.value[0]?.id === id ? { id, left: left.slice(), right: right.slice() } : null
       this.ear.postMessage({ type: 'listen', job: busy.job, left, right } satisfies ToEar, [left.buffer, right.buffer])
     } catch (e) {
       if (!signal.aborted) this.hear([[id, failure(e)]])
@@ -510,6 +561,7 @@ export class Booth {
           this.hear([[id, { state: 'listening', share: m.step === 'listening' ? 0.05 + m.share * 0.1 : m.step === 'beats' ? 0.15 + 0.8 * m.share : 0.97, wave }]])
           break
         case 'heard':
+          this.fresh = null
           void this.analyses.put(this.heardIn.get(id)!, m.analysis)
           this.learn(id, m.analysis)
           break

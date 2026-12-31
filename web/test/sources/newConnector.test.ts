@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CONTRACT_VERSION, type SourceConnector } from '../../src/sources/contract.ts'
 import { Registry } from '../../src/sources/registry.ts'
@@ -34,6 +34,20 @@ describe('a source nobody had heard of', () => {
     expect(text(library.unseal(audio))).toBe('tape lado-b/3')
   })
 
+  it('whose permission runs out is renewed with a tap, even if nobody ever had to connect it', async () => {
+    const a = new Fake('a', { songs: [{ id: '1', title: 'Olvídala', artists: ['Los Palmeras'], playable: true }] })
+    const { library } = await world([a])
+    const [t] = await library.pick('a')
+    const [before] = library.sources()
+    expect(before).toMatchObject({ here: false, connects: false, detail: undefined })
+    a.become({ state: 'expired' })
+    expect(library.sources()[0]).toMatchObject({ state: 'expired', connects: true, detail: 'Se venció el permiso. Un toque y sigue.' })
+    expect(library.tune(t.id)!.offers).toMatchObject([{ available: false, why: 'se le venció el permiso' }])
+    await library.connect('a')
+    expect(library.sources()[0]).toEqual(before)
+    expect(library.tune(t.id)!.offers).toMatchObject([{ available: true, mixable: true }])
+  })
+
   it('of another version of the contract is not let in', async () => {
     const registry = await Registry.open(new MemoryStore())
     expect(() => registry.add({ ...cassettes, apiVersion: '2.0' })).toThrow('version 2.0')
@@ -45,8 +59,10 @@ describe('a source nobody had heard of', () => {
     const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|tsx)$/.test(f))
     // The connectors themselves, the code every source shares about files, and the one list of which sources there are.
     const allowed = /^sources\/(connectors\/|index\.ts$)/
-    const names = /(['"`])(local|drive|audius|spotify|tidal|subsonic|navidrome)\1/i
-    const guilty = files.filter((f) => !allowed.test(relative('.', f)) && names.test(readFileSync(join(src, f), 'utf8')))
+    const names = /(['"`])(local|drive|audius|sampler|spotify|tidal|subsonic|navidrome)\1/i
+    // Comments may give examples; code may not.
+    const code = (f: string) => readFileSync(join(src, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '')
+    const guilty = files.filter((f) => !allowed.test(f) && names.test(code(f)))
     expect(files.length).toBeGreaterThan(40)
     expect(guilty).toEqual([])
   })

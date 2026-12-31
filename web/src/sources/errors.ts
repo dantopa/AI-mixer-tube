@@ -18,18 +18,21 @@ export class SourceError extends Error {
   readonly sourceId: SourceId | undefined
   /** When it makes sense to try again. */
   readonly retryAfterMs: number | undefined
+  /** What to tell the person ("Drive: ...") when there is something better to say than what the code says. */
+  readonly words: string | undefined
 
-  constructor(code: SourceErrorCode, detail: string, options: { sourceId?: SourceId; retryAfterMs?: number; cause?: unknown } = {}) {
+  constructor(code: SourceErrorCode, detail: string, options: { sourceId?: SourceId; retryAfterMs?: number; words?: string; cause?: unknown } = {}) {
     super(detail, options.cause === undefined ? undefined : { cause: options.cause })
     this.name = 'SourceError'
     this.code = code
     this.sourceId = options.sourceId
     this.retryAfterMs = options.retryAfterMs
+    this.words = options.words
   }
 
   /** The same failure, saying which source it came from. */
   from(sourceId: SourceId): SourceError {
-    return this.sourceId === sourceId ? this : new SourceError(this.code, this.message, { sourceId, retryAfterMs: this.retryAfterMs, cause: this.cause })
+    return this.sourceId === sourceId ? this : new SourceError(this.code, this.message, { sourceId, retryAfterMs: this.retryAfterMs, words: this.words, cause: this.cause })
   }
 }
 

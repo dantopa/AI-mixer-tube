@@ -1,7 +1,7 @@
-import type { SourceErrorCode } from './errors.ts'
+import type { SourceError, SourceErrorCode } from './errors.ts'
 import type { Refusal } from './resolve/resolve.ts'
 
-/** Everything this layer tells a person, in one place. Each one goes after the name of a source, or stands on its own. */
+/** Everything this layer tells a person, in one place. The short ones go after the name of a source ("Audius: no contestó"), or alone. */
 
 const REFUSED: Record<Refusal, string> = {
   'no-mixing': 'no deja mezclar, solo escuchar',
@@ -27,10 +27,10 @@ const WENT_WRONG: Record<SourceErrorCode, string> = {
 }
 
 export const refusedWords = (r: Refusal) => REFUSED[r]
-export const errorWords = (code: SourceErrorCode) => WENT_WRONG[code]
+export const errorWords = (e: SourceError) => e.words ?? WENT_WRONG[e.code]
 
-/** "Sonando desde Drive: Audius no contestó". */
-export const playingFrom = (name: string, instead: string, why: string) => `Sonando desde ${name}: ${instead} ${why}.`
+export const playingFrom = (name: string, instead: string, why: string) => `Sonando desde ${name}. ${instead}: ${why}.`
+export const failedAt = (name: string, why: string) => `${name}: ${why}.`
 
 export const NOT_IN_CATALOGUE = 'Ese tema no está en el catálogo.'
 export const NOBODY_HAS_IT = 'No lo tenemos en ningún lado: está en el catálogo, pero sin fuentes.'

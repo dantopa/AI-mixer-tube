@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite'
 import { offline } from './tools/offline.ts'
 
@@ -24,11 +25,22 @@ function outsideIsolation(page: string): Plugin {
   return { name: 'outside-isolation', configureServer: serve, configurePreviewServer: serve }
 }
 
+/** The example plugin goes along as it is, so that it can be installed from the app itself. */
+function examplePlugin(folder: string): Plugin {
+  return {
+    name: 'example-plugin',
+    apply: 'build',
+    generateBundle() {
+      for (const file of ['plugin.json', 'plugin.js']) this.emitFile({ type: 'asset', fileName: `${folder}/${file}`, source: readFileSync(`${folder}/${file}`, 'utf8') })
+    },
+  }
+}
+
 export default defineConfig({
   // The build runs from any folder of any site.
   base: './',
   build: { target: 'es2024', assetsInlineLimit: 0, rolldownOptions: { input: ['index.html', 'connect.html'] } },
-  plugins: [outsideIsolation('/connect.html'), offline()],
+  plugins: [outsideIsolation('/connect.html'), examplePlugin('plugins/subsonic'), offline()],
   worker: { format: 'es' },
   server: { headers: isolation },
   preview: { headers: isolation },

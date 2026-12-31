@@ -17,6 +17,10 @@ export function lockScreen(booth: Booth, icon: string): void {
     if (!ours && booth.playing.peek()) void booth.pause()
   })
 
+  // The first time has to come straight from a tap; after that the element may be started by the app.
+  const bless = () => void silence.play().then(() => booth.playing.peek() || silence.pause()).catch(() => {})
+  addEventListener('click', bless, { once: true, capture: true })
+
   const act = (name: MediaSessionAction, f: MediaSessionActionHandler) => {
     try {
       session.setActionHandler(name, f)

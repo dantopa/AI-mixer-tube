@@ -43,9 +43,10 @@ const MB = 2 ** 20
  */
 export class LocalFiles implements SourceConnector {
   readonly id = 'local'
-  readonly name = 'Tus archivos'
-  readonly blurb = 'Los temas que ya tenés en este aparato. No salen de acá.'
+  readonly name = 'Este aparato'
+  readonly blurb = 'Los temas que ya tenés acá. No salen a ningún lado.'
   readonly apiVersion = CONTRACT_VERSION
+  readonly here = true
   readonly capabilities: Capabilities = { search: false, libraryScan: false, pick: true, canMix: true, mixWith: 'any', keep: 'forever' }
 
   private readonly store: Store
@@ -120,7 +121,14 @@ export class LocalFiles implements SourceConnector {
   async pick(): Promise<Handover> {
     const picker = (globalThis as { showOpenFilePicker?: (o: object) => Promise<FileSystemFileHandle[]> }).showOpenFilePicker
     if (!picker) return this.take(await chooseFiles())
-    const handles = await picker({ id: 'temas', startIn: 'music', multiple: true, types: [{ description: 'Música', accept: TYPES }] })
+    let handles: FileSystemFileHandle[]
+    try {
+      handles = await picker({ id: 'temas', startIn: 'music', multiple: true, types: [{ description: 'Música', accept: TYPES }] })
+    } catch (e) {
+      // Inside somebody else's page it is there but not allowed. The tap still counts for the dialog of always.
+      if (e instanceof DOMException && e.name === 'SecurityError') return this.take(await chooseFiles())
+      throw e
+    }
     return this.adopt(await pool(handles, WIDTH, async (handle) => ({ file: await handle.getFile(), handle })))
   }
 

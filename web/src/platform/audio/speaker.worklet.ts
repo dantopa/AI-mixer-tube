@@ -63,6 +63,8 @@ class Speaker extends AudioWorkletProcessor {
     this.pendingTake = null
     this.offset = 0
     this.level = 0
+    // After a jump the sound of the new place may still be on its way: that is a wait, not a gap in the music.
+    if (this.queue.length === 0) this.wasDry = true
     this.hand()
     this.report(true)
   }

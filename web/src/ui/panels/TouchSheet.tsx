@@ -1,7 +1,8 @@
 import type { Booth } from '../../app/booth.ts'
 import { STYLES, type Style } from '../../core/mix/transition.ts'
+import { Icon } from '../bits/Icon.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
-import { close } from '../sheets.ts'
+import { close, open } from '../sheets.ts'
 import { STYLE_NAMES, STYLE_TELLS } from '../words.ts'
 
 const STAYS: [number, string][] = [
@@ -39,6 +40,9 @@ export function TouchSheet({ booth }: { booth: Booth }) {
         <p>{style ? STYLE_TELLS[style] : 'Mira cada par de temas y usa el truco que les queda mejor.'}</p>
       </fieldset>
       <div class="actions">
+        <button type="button" onClick={() => open({ kind: 'sources' })}>
+          <Icon name="folder" /> De dónde sale la música
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -46,7 +50,7 @@ export function TouchSheet({ booth }: { booth: Booth }) {
             close()
           }}
         >
-          Vaciar el enganchado
+          <Icon name="close" /> Vaciar el enganchado
         </button>
       </div>
     </Sheet>

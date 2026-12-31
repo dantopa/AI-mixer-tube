@@ -45,9 +45,9 @@ describe('playing a song that three sources have', () => {
   it('goes on to the next one when the first fails, and says so', async () => {
     const { library, t, a, b } = await three()
     a.fails(new SourceError('timeout', 'x'))
-    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'b', notice: 'Sonando desde Drive: Audius no contestó.' })
+    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'b', notice: 'Sonando desde Drive. Audius: no contestó.' })
     b.fails(new SourceError('unavailable', 'x'))
-    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'c', notice: 'Sonando desde Archivos: Audius no contestó.' })
+    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'c', notice: 'Sonando desde Archivos. Audius: no contestó.' })
     // The one that no longer has it is not asked in vain again.
     const before = b.asked.length
     await library.openForDeck(t.id, now())
@@ -72,7 +72,7 @@ describe('playing a song that three sources have', () => {
     await library.pick('b')
     expect((await library.openForDeck(t.id, now())).notice).toBeUndefined()
     library.choose(t.id, 'recording', 'raw')
-    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'b', notice: 'Sonando desde Drive: Solo Escuchar no deja mezclar, solo escuchar.' })
+    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'b', notice: 'Sonando desde Drive. Solo Escuchar: no deja mezclar, solo escuchar.' })
   })
 
   it('gives every reason when nobody can', async () => {
@@ -93,7 +93,7 @@ describe('playing a song that three sources have', () => {
     a.fails(new SourceError('rate-limited', 'x', { retryAfterMs: 20 }), 1)
     expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'a' })
     a.fails(new SourceError('rate-limited', 'x', { retryAfterMs: 60_000 }), 1)
-    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'b', notice: 'Sonando desde Drive: Audius pidió un respiro.' })
+    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'b', notice: 'Sonando desde Drive. Audius: pidió un respiro.' })
   })
 
   it('stops at once when it is cancelled, without blaming anybody', async () => {
@@ -205,9 +205,44 @@ describe('songs that come by address', () => {
   })
 
   it('are knocked at before being given to a player, to go on to the next source while there is somebody to do it', async () => {
-    const { library, t } = await served(() => new Response('', { status: 404 }))
-    const heard = await library.openToListen(t.id, new AbortController().signal)
-    expect(heard).toMatchObject({ url: expect.stringMatching(/^blob:/), notice: 'Sonando desde Drive: Audius ya no lo tiene.' })
+    const methods: (string | undefined)[] = []
+    let status = 200
+    const { library, t } = await served((_, init) => (methods.push(init?.method), new Response(null, { status })))
+    const listen = () => library.openToListen(t.id, new AbortController().signal)
+    expect(await listen()).toMatchObject({ url: expect.stringMatching(/^https:/), notice: undefined })
+    // A server that does not take the question gets the benefit of the doubt.
+    status = 405
+    expect(await listen()).toMatchObject({ url: expect.stringMatching(/^https:/) })
+    status = 404
+    const heard = await listen()
+    expect(heard).toMatchObject({ url: expect.stringMatching(/^blob:/), notice: 'Sonando desde Drive. Audius: ya no lo tiene.' })
     heard.release()
+    // The song itself was never sent just to find out: on some sources that counts as somebody having heard it.
+    expect(methods).toEqual(['HEAD', 'HEAD', 'HEAD'])
+  })
+})
+
+describe('a source’s own chooser', () => {
+  it('closed without choosing is no songs and no complaints, not even the ones of the time before', async () => {
+    const a = new Fake('a', { songs: [song('Olvídala')] })
+    const { library } = await world([a])
+    a.pick = async () => ({ tracks: [], refused: [{ name: 'viejo.wma', why: 'no' }] as never })
+    await library.pick('a')
+    expect(library.refusals()).toHaveLength(1)
+    a.pick = () => Promise.reject(new DOMException('closed', 'AbortError'))
+    expect(await library.pick('a')).toEqual([])
+    expect(library.refusals()).toEqual([])
+  })
+
+  it('failing says so in words for the person, and the detail goes to the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const a = new Fake('a', { name: 'Drive' })
+    const { library } = await world([a])
+    a.pick = () => Promise.reject(new SourceError('unauthorised', 'the browser blocked the window', { words: 'no pudo abrir su ventana' }))
+    await expect(library.pick('a')).rejects.toThrow('Drive: no pudo abrir su ventana.')
+    a.connect = () => Promise.reject(new TypeError('Failed to fetch'))
+    await expect(library.connect('a')).rejects.toThrow('Drive: no hay conexión.')
+    expect(warn.mock.calls.flat().join()).toContain('the browser blocked the window')
+    warn.mockRestore()
   })
 })

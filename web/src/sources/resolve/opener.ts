@@ -146,7 +146,7 @@ export class Opener {
       if (playable.kind === 'external-player') throw new Refused('no-mixing')
       if (playable.kind === 'blob') return { blob: playable.blob, atHand: playable.atHand ?? false }
       wait.done()
-      return { blob: await download(playable.url, { signal, onProgress: progress, sizeBytes: playable.sizeBytes, fetch: this.fetch }), atHand: false }
+      return { blob: await download(playable.url, { signal, onProgress: progress, sizeBytes: playable.sizeBytes ?? link.track.sizeBytes, fetch: this.fetch }), atHand: false }
     } finally {
       wait.done()
     }
@@ -196,7 +196,7 @@ export class Opener {
     const error = asSourceError(e, link.sourceId)
     if (error.code === 'unavailable') this.catalogue.lost(link)
     console.warn(`[sources] ${link.sourceId}: ${error.code}: ${error.message}`)
-    return { sourceId: link.sourceId, why: errorWords(error.code) }
+    return { sourceId: link.sourceId, why: errorWords(error) }
   }
 
   /**
@@ -232,10 +232,11 @@ export class Opener {
   }
 }
 
-/** Asks for a song and hangs up as soon as it starts to come. */
+/** Asks whether a song is there, without having it sent. */
 async function knock(url: string, signal: AbortSignal, fetch: typeof globalThis.fetch): Promise<void> {
-  const response = await fetch(url, { signal })
-  void response.body?.cancel().catch(() => {})
+  const response = await fetch(url, { method: 'HEAD', signal })
+  // Some servers do not take that question. Then it is found out by playing it.
+  if (response.status === 405 || response.status === 501) return
   const failure = httpError(response, new URL(url, globalThis.location?.href).host)
   if (failure) throw failure
 }

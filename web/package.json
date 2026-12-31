@@ -6,9 +6,9 @@
   "description": "Bagracho: le tirás temas y te arma el enganchado. Todo en el navegador, sin servidor.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p tsconfig.node.json && tsc -p plugins && tsc -p server",
     "test": "vitest run --project unit",
     "test:watch": "vitest --project unit",
     "e2e": "vitest run --project e2e"

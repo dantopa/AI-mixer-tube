@@ -41,12 +41,12 @@ describe('saving the set', () => {
   it('writes exactly what is heard, whole, as WAV and as MP3', async () => {
     const stage = await Stage.open(app.browser, app.url)
     const { page } = stage
-    await page.setInputFiles('input[type=file]', Object.entries(songs).map(([name, song]) => wavFile(name, song)))
+    await stage.choose(Object.entries(songs).map(([name, song]) => wavFile(name, song)))
     await page.waitForFunction(() => window.booth.songs.value.every((s) => window.booth.analysisOf(s.id)) && window.booth.plan.value?.transitions.length === 1, null, { timeout: 45_000 })
     await page.waitForTimeout(300)
-    const known = await pull(stage, () => ({ songs: window.booth.plan.value!.songs.map((id) => ({ id, analysis: window.booth.analysisOf(id)! })), transitions: window.booth.plan.value!.transitions }))
+    const known = await pull(stage, () => ({ songs: window.booth.plan.value!.songs.map((id) => ({ id, file: `${window.booth.songs.value.find((s) => s.id === id)!.title}.wav`, analysis: window.booth.analysisOf(id)! })), transitions: window.booth.plan.value!.transitions }))
     const { timeline } = compileSet(known.songs as { id: string; analysis: Analysis }[], known.transitions)
-    const shelf = Object.fromEntries(known.songs.map(({ id }) => [id, compact(songs[id.split('|')[0]].left, songs[id.split('|')[0]].right)]))
+    const shelf = Object.fromEntries(known.songs.map(({ id, file }) => [id, compact(songs[file].left, songs[file].right)]))
     const renderer = new SetRenderer(timeline, (id) => shelf[id])
 
     await page.getByRole('button', { name: 'Guardar el enganchado' }).click()

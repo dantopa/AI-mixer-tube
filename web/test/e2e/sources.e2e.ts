@@ -190,7 +190,7 @@ async function dressUpAsGoogle(context: BrowserContext): Promise<{ asked: string
           } } }
         }
         for (const m of ['addView', 'enableFeature', 'setOAuthToken', 'setDeveloperKey', 'setAppId', 'setLocale', 'setCallback']) PickerBuilder.prototype[m] = function (v) { this.o[m] = v; return this }
-        (window.google ??= {}).picker = { ViewId: { DOCS: 'all' }, DocsViewMode: { LIST: 'list' }, Feature: { MULTISELECT_ENABLED: 'multi' }, Action: { PICKED: 'picked', CANCEL: 'cancel' }, DocsView, PickerBuilder }
+        ;(window.google ??= {}).picker = { ViewId: { DOCS: 'all' }, DocsViewMode: { LIST: 'list' }, Feature: { MULTISELECT_ENABLED: 'multi' }, Action: { PICKED: 'picked', CANCEL: 'cancel' }, DocsView, PickerBuilder }
         o.callback()
       } }`),
     ),

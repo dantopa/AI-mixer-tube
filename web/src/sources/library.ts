@@ -1,4 +1,4 @@
-import type { DeckAudio, DeckRequest, Finding, Library, Offer, PluginOffer, Scope, Source, Tune } from '../app/library.ts'
+import type { DeckAudio, DeckRequest, Doubt, Finding, Library, Offer, PluginOffer, Scope, Source, Tune } from '../app/library.ts'
 import type { Catalogue } from './catalogue/catalogue.ts'
 import type { Covers } from './catalogue/covers.ts'
 import type { Recording } from './catalogue/model.ts'
@@ -12,40 +12,16 @@ import type { Opener } from './resolve/opener.ts'
 import { resolve, SCOPES } from './resolve/resolve.ts'
 import type { Keeper } from './storage/keeper.ts'
 import type { Store } from './storage/store.ts'
-import { errorWords, EXPIRED, NOT_SAVED, OF_YOURS, refusedWords } from './words.ts'
+import { errorWords, EXPIRED, failedAt, NOT_SAVED, OF_YOURS, refusedWords } from './words.ts'
 
 /** How long one source may keep a search waiting. The others are already on the screen. */
 const SEARCH_MS = 10_000
 const FOUND_HERE = 30
 
-/** A song that may be another one of the catalogue. Nobody but the person can tell. */
-export interface Doubt {
-  /** Which song it is: it goes back in `same` and `different`. */
-  source: string
-  track: string
-  tune: Tune
-  /** What it could be, the most likely first. */
-  maybe: Tune[]
-}
-
-/** What the sources layer can do beyond what the interface asks of it so far. */
+/** What this layer can do beyond what the interface asks of it so far. */
 export interface LibraryExtras {
-  doubts(): Doubt[]
-  /** "It is that one." Nothing automatic ever changes it again. */
-  same(doubt: Pick<Doubt, 'source' | 'track'>, tune: string): void
-  /** "It is none of them", or "this is not the song it says": it becomes a song of its own. Returns it. */
-  different(doubt: Pick<Doubt, 'source' | 'track'>): Tune
-  /** These are in somebody's set: remembered even if they are never opened. */
-  keep(tunes: string[]): void
   /** Out of the catalogue, with its copy if there is one. */
   forget(tune: string): Promise<void>
-  /** What the last `pick` or `addFiles` left out, and why. */
-  refusals(): { name: string; why: string }[]
-  /** Bytes of songs of other sources kept on this device, and a way to let go of them. */
-  kept(): number
-  letGo(): Promise<void>
-  /** Something the person did could not be saved; undefined while all is well. */
-  trouble(): string | undefined
   /** Resolves when everything is written down. */
   settled(): Promise<void>
 }
@@ -108,6 +84,7 @@ export class SourceLibrary implements Library, LibraryExtras {
   }
 
   async addFiles(files: File[]): Promise<{ tunes: Tune[]; refused: { name: string; why: string }[] }> {
+    this.leftOut = []
     const taker = this.p.registry.list().find(({ connector }) => connector.take)?.connector
     if (!taker) return { tunes: [], refused: files.map(({ name }) => ({ name, why: refusedWords('off') })) }
     return this.receive(taker, await taker.take!(files))
@@ -115,13 +92,14 @@ export class SourceLibrary implements Library, LibraryExtras {
 
   /** The connector is called before anything is waited for: past the tap, browsers do not let it open its window. */
   async pick(source: string): Promise<Tune[]> {
+    this.leftOut = []
     const connector = this.connector(source)
     try {
       return this.receive(connector, await connector.pick!()).tunes
     } catch (e) {
       // Closing the chooser is an answer, not a failure.
       if (isAbort(e)) return []
-      throw e
+      throw this.inWords(connector, e)
     }
   }
 
@@ -146,7 +124,7 @@ export class SourceLibrary implements Library, LibraryExtras {
           if (signal.aborted) return
           const error = asSourceError(e, connector.id)
           console.warn(`[sources] searching ${connector.id}: ${error.code}: ${error.message}`)
-          failed.push({ name: connector.name, why: errorWords(error.code) })
+          failed.push({ name: connector.name, why: errorWords(error) })
         }
         waiting.delete(connector.name)
         this.revision++
@@ -199,7 +177,7 @@ export class SourceLibrary implements Library, LibraryExtras {
   sources(): Source[] {
     const { registry, scanner } = this.p
     return registry.list().map(({ connector, mix, plugin }) => {
-      const { id, name, blurb = OF_YOURS, connects = false, capabilities: can } = connector
+      const { id, name, blurb = OF_YOURS, here = false, connects = false, capabilities: can } = connector
       const status = connector.status()
       return {
         id,
@@ -209,7 +187,9 @@ export class SourceLibrary implements Library, LibraryExtras {
         detail: detailOf(status),
         account: status.state === 'ready' ? status.account : undefined,
         enabled: registry.isOn(id),
-        connects,
+        here,
+        // A permission that ran out is renewed with the same tap, even where nothing had to be connected at first.
+        connects: connects || status.state === 'expired',
         searches: can.search,
         picks: can.pick,
         scans: can.libraryScan,
@@ -221,10 +201,11 @@ export class SourceLibrary implements Library, LibraryExtras {
   }
 
   async connect(source: string): Promise<void> {
+    const connector = this.connector(source)
     try {
-      await this.connector(source).connect()
+      await connector.connect()
     } catch (e) {
-      if (!isAbort(e)) throw e
+      if (!isAbort(e)) throw this.inWords(connector, e)
     } finally {
       this.p.registry.onChange()
     }
@@ -279,7 +260,7 @@ export class SourceLibrary implements Library, LibraryExtras {
     return connector
   }
 
-  // ---- beyond the port ------------------------------------------------------------------------------------------------
+  // ---- what only the person can say -----------------------------------------------------------------------------------
 
   doubts(): Doubt[] {
     return this.p.catalogue.doubts().flatMap((link) => {
@@ -348,6 +329,13 @@ export class SourceLibrary implements Library, LibraryExtras {
     return found.connector
   }
 
+  /** What went wrong as something to be read. The detail stays in the log. */
+  private inWords(connector: SourceConnector, e: unknown): Error {
+    const error = asSourceError(e, connector.id)
+    console.warn(`[sources] ${connector.id}: ${error.code}: ${error.message}`)
+    return new Error(failedAt(connector.name, errorWords(error)), { cause: error })
+  }
+
   private receive(connector: SourceConnector, { tracks, refused }: Handover): { tunes: Tune[]; refused: Handover['refused'] } {
     const { catalogue } = this.p
     this.leftOut = refused
@@ -364,7 +352,7 @@ export class SourceLibrary implements Library, LibraryExtras {
     const { catalogue, covers, enricher } = this.p
     enricher?.want(r)
     const offers = this.offers(r)
-    const album = r.albumIds[0] && catalogue.album(r.albumIds[0])
+    const album = r.albumIds[0] ? catalogue.album(r.albumIds[0]) : undefined
     // Credit goes to whoever it would be played from.
     const first = offers.find((o) => o.mixable) ?? offers.find((o) => o.available)
     const credit = first && catalogue.linksOf(r.id).find((l) => l.sourceId === first.source && l.track.credit)?.track.credit
@@ -375,7 +363,7 @@ export class SourceLibrary implements Library, LibraryExtras {
       artist: catalogue.names(r).join(', '),
       ...(album && { album: album.title }),
       ...(r.durationSec !== undefined && { seconds: r.durationSec }),
-      ...defined({ cover: covers.url(r.artworkUrl ?? (album ? album.artworkUrl : undefined)), credit }),
+      ...defined({ cover: covers.url(r.artworkUrl ?? album?.artworkUrl), credit }),
       offers,
     }
   }

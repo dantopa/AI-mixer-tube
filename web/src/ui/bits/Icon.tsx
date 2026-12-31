@@ -27,6 +27,7 @@ const PATHS = {
   save: <path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M4.5 19.5h15" />,
   share: <path d="M12 15.5V4m0 0L8 8m4-4 4 4M6 12H5v8h14v-8h-1" />,
   back: <path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2" />,
+  again: <path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4.5h-4.5" />,
   out: <path d="M5 12h14" />,
   jump: <path d="M5 6v12l8.5-6ZM17.5 6v12" />,
   left: <path d="m14.5 6-6 6 6 6" />,

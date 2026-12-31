@@ -81,12 +81,10 @@ export function Stage({ booth }: { booth: Booth }) {
     redraw.current()
   })
 
-  const now = booth.now.value
   const songs = booth.songs.value
   const inks = inksOf(songs)
-  const song = songs.find((s) => s.id === now.id) ?? songs[0]
-  const plan = booth.plan.value
-  const next = plan && songs.find((s) => s.id === plan.songs[now.index + 1])
+  const song = songs.find((s) => s.id === booth.leading.value) ?? songs[0]
+  const next = nextOf(booth)
   if (!song) return null
   const ink = inks.get(song.id)!
   const a = booth.analysisOf(song.id)
@@ -108,23 +106,39 @@ export function Stage({ booth }: { booth: Booth }) {
         </p>
       </div>
       <canvas ref={canvas} class="river" role="img" aria-label={next ? `${title}. Después viene ${next.title}.` : title} />
-      <p class="coming">
-        {now.mixing !== null && next ? (
-          <>
-            Enganchando con <strong style={{ color: inks.get(next.id)?.main }}>{plainTitle(next.title)}</strong>
-          </>
-        ) : next && now.nextIn !== null ? (
-          <>
-            <b class="count">{clock(now.nextIn)}</b> para enganchar <strong style={{ color: inks.get(next.id)?.main }}>{plainTitle(next.title)}</strong>
-          </>
-        ) : booth.waitingFor.value ? (
-          'Un segundo, que lo estoy trayendo'
-        ) : songs.length > 1 && songs.some((s) => ['queued', 'opening', 'listening'].includes(booth.hearing.value.get(s.id)?.state ?? '')) ? (
-          'El bagre está escuchando los demás para ver cómo engancharlos'
-        ) : (
-          'Es el último. Tirale más temas y sigue'
-        )}
-      </p>
+      <Coming booth={booth} />
     </section>
+  )
+}
+
+function nextOf(booth: Booth) {
+  const id = booth.plan.value?.songs[booth.leadingIndex.value + 1]
+  return id === undefined ? undefined : booth.songs.value.find((s) => s.id === id)
+}
+
+/** What happens next and when: the only words on the stage that move with the clock. */
+function Coming({ booth }: { booth: Booth }) {
+  const now = booth.now.value
+  const songs = booth.songs.value
+  const inks = inksOf(songs)
+  const next = nextOf(booth)
+  return (
+    <p class="coming">
+      {now.mixing !== null && next ? (
+        <>
+          Enganchando con <strong style={{ color: inks.get(next.id)?.main }}>{plainTitle(next.title)}</strong>
+        </>
+      ) : next && now.nextIn !== null ? (
+        <>
+          <b class="count">{clock(now.nextIn)}</b> para enganchar <strong style={{ color: inks.get(next.id)?.main }}>{plainTitle(next.title)}</strong>
+        </>
+      ) : booth.waitingFor.value ? (
+        'Un segundo, que lo estoy trayendo'
+      ) : songs.length > 1 && songs.some((s) => ['queued', 'opening', 'listening'].includes(booth.hearing.value.get(s.id)?.state ?? '')) ? (
+        'El bagre está escuchando los demás para ver cómo engancharlos'
+      ) : (
+        'Es el último. Tirale más temas y sigue'
+      )}
+    </p>
   )
 }

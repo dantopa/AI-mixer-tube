@@ -8,7 +8,6 @@ export class Output {
   private readonly node: AudioWorkletNode
   private readonly volume: GainNode
   private news: SpeakerNews = { type: 'at', frame: null, time: 0, running: false, dry: 0 }
-  onNews: ((news: SpeakerNews) => void) | null = null
 
   private constructor(context: AudioContext, node: AudioWorkletNode) {
     this.context = context
@@ -17,7 +16,6 @@ export class Output {
     node.connect(this.volume).connect(context.destination)
     node.port.onmessage = ({ data }: MessageEvent<SpeakerNews>) => {
       this.news = data
-      this.onNews?.(data)
     }
   }
 
@@ -27,6 +25,8 @@ export class Output {
     const session = (navigator as { audioSession?: { type: string } }).audioSession
     if (session) session.type = 'playback'
     const context = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'playback' })
+    // Now and not later: once anything has been waited for, an iPhone no longer counts it as the person's tap.
+    void context.resume()
     await context.audioWorklet.addModule(speakerUrl)
     const node = new AudioWorkletNode(context, 'speaker', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] })
     node.port.postMessage({ type: 'connect', port: dj } satisfies SpeakerOrder, [dj])

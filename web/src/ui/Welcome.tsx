@@ -1,15 +1,19 @@
 import type { Booth } from '../app/booth.ts'
-import { take } from './App.tsx'
-import { FileButton } from './bits/FileButton.tsx'
 import { Icon } from './bits/Icon.tsx'
 import face from './brand/face.svg'
 import left from './brand/whisker-left.svg'
 import right from './brand/whisker-right.svg'
 import word from './brand/word.svg'
+import { choose, taking } from './panels/AddSheet.tsx'
+import { useLibrary } from './panels/useLibrary.ts'
 import { open } from './sheets.ts'
 
 /** The first thing anybody sees: who he is, what he does, and the one button that matters. */
 export function Welcome({ booth }: { booth: Booth }) {
+  const sources = useLibrary(booth.library).sources()
+  const here = sources.find((s) => s.here && s.picks)
+  // Something that gives music with one tap and no account: for whoever comes with none.
+  const samples = sources.find((s) => !s.here && s.picks && s.state === 'ready' && !s.connects)
   return (
     <main class="welcome">
       <div class="mascot" aria-hidden="true">
@@ -23,9 +27,16 @@ export function Welcome({ booth }: { booth: Booth }) {
       </h1>
       <p>Los escucha, los ordena y los mezcla en el uno. Todo pasa en tu aparato: tu música no se sube a ningún lado.</p>
       <div class="welcome-do">
-        <FileButton class="big" onFiles={(f) => void take(booth, f)}>
-          <Icon name="folder" /> Elegir temas
-        </FileButton>
+        {here ? (
+          <button type="button" class="big" disabled={taking.value !== null} onClick={() => void choose(booth, here)}>
+            <Icon name="folder" /> {taking.value === here.id ? 'Un segundo' : 'Elegir temas'}
+          </button>
+        ) : null}
+        {samples && (
+          <button type="button" class="big ghost" disabled={taking.value !== null} onClick={() => void choose(booth, samples)}>
+            <Icon name="play" /> Probar con {samples.name}
+          </button>
+        )}
         <button type="button" class="big ghost" onClick={() => open({ kind: 'add' })}>
           <Icon name="search" /> Buscar música
         </button>

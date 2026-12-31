@@ -1,0 +1,63 @@
+{
+  "name": "Cumbia espacial",
+  "blurb": "Cuatro temas de Capitán Ulkoma, de Montevideo, con licencia para mezclar y compartir. Para probar ahora mismo.",
+  "credit": {
+    "text": "«Exceso de Cumbia», de Capitán Ulkoma",
+    "url": "https://archive.org/details/excesodecumbia",
+    "licence": "CC BY 4.0"
+  },
+  "songs": [
+    {
+      "id": "ancestralismo",
+      "title": "Ancestralismo",
+      "artists": [
+        "Capitán Ulkoma"
+      ],
+      "album": "Exceso de Cumbia",
+      "year": 2022,
+      "durationSec": 201,
+      "sizeBytes": 8149445,
+      "url": "https://archive.org/download/excesodecumbia/05%20Ancestralismo.mp3",
+      "cover": "https://archive.org/services/img/excesodecumbia"
+    },
+    {
+      "id": "comunicacion-fallida",
+      "title": "Comunicación fallida con el planeta Kngor",
+      "artists": [
+        "Capitán Ulkoma"
+      ],
+      "album": "Exceso de Cumbia",
+      "year": 2022,
+      "durationSec": 79,
+      "sizeBytes": 3253443,
+      "url": "https://archive.org/download/excesodecumbia/04%20Comunicaci%C3%B3n%20fallida%20con%20el%20planeta%20Kngor.mp3",
+      "cover": "https://archive.org/services/img/excesodecumbia"
+    },
+    {
+      "id": "los-angeles-canibales",
+      "title": "Los ángeles caníbales del sol",
+      "artists": [
+        "Capitán Ulkoma"
+      ],
+      "album": "Exceso de Cumbia",
+      "year": 2022,
+      "durationSec": 205,
+      "sizeBytes": 8319966,
+      "url": "https://archive.org/download/excesodecumbia/03%20Los%20%C3%A1ngeles%20can%C3%ADbales%20del%20sol.mp3",
+      "cover": "https://archive.org/services/img/excesodecumbia"
+    },
+    {
+      "id": "federacion-intergalactica",
+      "title": "Federación Intergaláctica de Lucha",
+      "artists": [
+        "Capitán Ulkoma"
+      ],
+      "album": "Exceso de Cumbia",
+      "year": 2022,
+      "durationSec": 195,
+      "sizeBytes": 7895323,
+      "url": "https://archive.org/download/excesodecumbia/01%20Federaci%C3%B3n%20Intergal%C3%A1ctica%20de%20Lucha.mp3",
+      "cover": "https://archive.org/services/img/excesodecumbia"
+    }
+  ]
+}

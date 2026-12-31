@@ -56,6 +56,8 @@ export interface Source {
   detail?: string
   account?: string
   enabled: boolean
+  /** Its songs are on this very device. */
+  here: boolean
   /** Has to be connected (a tap, maybe a window of theirs) before it gives anything. */
   connects: boolean
   searches: boolean
@@ -146,10 +148,34 @@ export interface Library {
   /** What the app itself heard in a song: it wins over what its source says. */
   heard(tune: string, measured: { bpm: number; key?: { tonic: number; minor: boolean } }): void
 
+  /** Songs that may be another one already in the catalogue: nobody but the person can tell. */
+  doubts(): Doubt[]
+  /** "It is that one." Nothing automatic ever changes it again. */
+  same(doubt: Pick<Doubt, 'source' | 'track'>, tune: string): void
+  /** "It is none of them": it becomes a song of its own. */
+  different(doubt: Pick<Doubt, 'source' | 'track'>): Tune
+  /** These are in the set: remembered even if they are never opened. */
+  keep(tunes: string[]): void
+  /** What the last `pick` left out, and why. */
+  refusals(): { name: string; why: string }[]
+  /** Bytes of songs kept on this device, and a way to let go of them. */
+  kept(): number
+  letGo(): Promise<void>
+  /** Something the person did could not be saved; undefined while all is well. */
+  trouble(): string | undefined
+
   /** Plugins: reads the manifest at [address] so that the person can decide, and installs it once they have. */
   inspectPlugin(address: string): Promise<PluginOffer>
   installPlugin(offer: PluginOffer, granted: { mix: boolean; settings: Record<string, string> }): Promise<void>
   removePlugin(source: string): Promise<void>
+}
+
+export interface Doubt {
+  source: string
+  track: string
+  tune: Tune
+  /** What it could be, the most likely first. */
+  maybe: Tune[]
 }
 
 /** What a plugin asks for, to be read by a person before saying yes. */

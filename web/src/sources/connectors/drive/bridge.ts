@@ -33,7 +33,7 @@ export const cross: Cross = (want, keys, signal) => {
   const opened = window.open(page, '', 'popup,width=720,height=640')
   if (!opened) {
     line.close()
-    return Promise.reject(new SourceError('unauthorised', 'the browser blocked the window'))
+    return Promise.reject(new SourceError('unauthorised', 'the browser blocked the window', { words: 'no pudo abrir su ventana: el navegador la frenó. Dejalo abrir ventanas y probá de nuevo' }))
   }
   return new Promise((resolve, reject) => {
     // Counted in beats and not in time: a phone may put this page to sleep for minutes, and it wakes up before the news does.
