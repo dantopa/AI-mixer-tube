@@ -65,7 +65,7 @@ En un servidor de cuatro núcleos, con 36 temas reales (cumbia, reggaetón, hous
 
 ## Publicarla
 
-Está en línea desde el 31 de diciembre de 2026, en Cloudflare, como el Worker `bagracho`: solo los archivos, sin el [backend](server/README.md). Ahí servir archivos es [gratis y sin tope](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). La primera visita baja unos 12 MB; las que siguen, casi nada.
+Está en línea desde el 31 de diciembre de 2026, en Cloudflare, como el Worker `bagracho`: solo los archivos, sin el [backend](server/README.md). Ahí servir archivos es [gratis y sin tope](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). La primera visita baja 9 MB; las que siguen, nada.
 
 Para subir una versión nueva, desde esta carpeta y con la sesión de Cloudflare abierta (`npx wrangler login`):
 
