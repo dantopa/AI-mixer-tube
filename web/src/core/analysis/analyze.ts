@@ -1,0 +1,89 @@
+import { SAMPLE_RATE, type Pcm } from '../audio.ts'
+import { halfRateMono } from '../dsp/decimate.ts'
+import { describeBars, type Bars } from './bars.ts'
+import { trackBeats, type BeatNet } from './beatNet.ts'
+import { decodeGrid } from './grid.ts'
+import { bandLevels, LEVEL_RATE, loudness, type Levels } from './levels.ts'
+import { logMel } from './mel.ts'
+import { findPhrases, type Phrases } from './phrases.ts'
+import { hitCurve, percentile, refineGrid, type Grid } from './refine.ts'
+import { chroma, findKey, type Key } from './tonality.ts'
+
+/** Bump when a change makes stored analyses worth recomputing. */
+export const ANALYSIS_VERSION = 1
+
+/** Everything the DJ knows about a song. Plain data: it is stored as is and crosses threads as is. */
+export interface Analysis {
+  version: number
+  /** Seconds. */
+  duration: number
+  /** Integrated loudness, LUFS. */
+  loudness: number
+  /** Largest sample, linear. */
+  peak: number
+  grid: Grid
+  bars: Bars
+  phrases: Phrases
+  key: Key | null
+  /** Strength of the audible hits, [LEVEL_RATE] columns per second. */
+  hits: Uint8Array<ArrayBuffer>
+  /** For drawing: bass, middle and top levels, interleaved, [WAVE_RATE] columns per second, 0..255. */
+  wave: Uint8Array<ArrayBuffer>
+}
+
+export const WAVE_RATE = LEVEL_RATE / 2
+
+/** Frames per network run. Half of what it was trained on: twice as fast, and measured equal on the corpus. */
+const CHUNK = 750
+
+export type AnalysisStep = 'listening' | 'beats' | 'structure'
+
+export class NoBeatError extends Error {
+  constructor() {
+    super('No steady beat was found in this recording')
+    this.name = 'NoBeatError'
+  }
+}
+
+export async function analyze(pcm: Pcm, net: BeatNet, onProgress?: (step: AnalysisStep, share: number) => void): Promise<Analysis> {
+  const duration = pcm.left.length / SAMPLE_RATE
+  onProgress?.('listening', 0)
+  const mono = halfRateMono(pcm.left, pcm.right)
+  const mel = logMel(mono)
+  onProgress?.('listening', 0.3)
+  const levels = bandLevels(pcm)
+  const loud = loudness(pcm)
+  onProgress?.('listening', 0.6)
+  const notes = chroma(mono)
+  onProgress?.('beats', 0)
+  const logits = await trackBeats(net, mel, CHUNK, (share) => onProgress?.('beats', share))
+  onProgress?.('structure', 0)
+  const raw = decodeGrid(logits)
+  if (!raw || raw.beats.length < 32) throw new NoBeatError()
+  const grid = refineGrid(raw, levels, duration)
+  const bars = describeBars(grid, levels, notes, mel)
+  return {
+    version: ANALYSIS_VERSION,
+    duration,
+    loudness: loud.integrated,
+    peak: loud.peak,
+    grid,
+    bars,
+    phrases: findPhrases(bars),
+    key: findKey(notes),
+    hits: hitCurve(levels),
+    wave: drawable(levels),
+  }
+}
+
+/** Each band against its own loud level, on a square-root scale: quiet parts stay visible, the bass does not hide the rest. */
+function drawable(levels: Levels): Uint8Array<ArrayBuffer> {
+  const n = levels.low.length >> 1
+  const out = new Uint8Array(n * 3)
+  const ref = Math.max(percentile(levels.low, 0.98), percentile(levels.mid, 0.98), 1e-4)
+  const top = Math.max(percentile(levels.high, 0.98), 0.12 * ref)
+  for (const [band, x, scale] of [[0, levels.low, ref], [1, levels.mid, ref], [2, levels.high, top]] as const) {
+    for (let i = 0; i < n; i++) out[i * 3 + band] = Math.min(255, Math.round(255 * Math.sqrt(Math.max(x[2 * i], x[2 * i + 1]) / scale)))
+  }
+  return out
+}
