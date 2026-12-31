@@ -20,6 +20,7 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@fontsource-variable/archivo": "^6.0.2",
     "@types/node": "^26.6.12",
     "onnxruntime-node": "^1.31.1",
     "playwright-core": "^1.63.0",

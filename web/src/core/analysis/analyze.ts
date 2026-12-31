@@ -67,15 +67,25 @@ export function sketch(pcm: Pcm): Analysis {
   }
 }
 
-export async function analyze(pcm: Pcm, net: BeatNet, onProgress?: (step: AnalysisStep, share: number) => void): Promise<Analysis> {
+/** News while a song is being analysed. */
+export interface AnalysisWatcher {
+  progress?(step: AnalysisStep, share: number): void
+  /** The drawing of the song, long before the rest is known. */
+  wave?(wave: Uint8Array<ArrayBuffer>): void
+}
+
+export async function analyze(pcm: Pcm, net: BeatNet, watcher: AnalysisWatcher = {}): Promise<Analysis> {
+  const onProgress = watcher.progress?.bind(watcher)
   const duration = pcm.left.length / SAMPLE_RATE
   onProgress?.('listening', 0)
+  const levels = bandLevels(pcm)
+  const wave = drawable(levels)
+  watcher.wave?.(wave)
+  onProgress?.('listening', 0.2)
   const mono = halfRateMono(pcm.left, pcm.right)
   const mel = logMel(mono)
-  onProgress?.('listening', 0.3)
-  const levels = bandLevels(pcm)
+  onProgress?.('listening', 0.5)
   const loud = loudness(pcm)
-  onProgress?.('listening', 0.6)
   const notes = chroma(mono)
   onProgress?.('beats', 0)
   const logits = await trackBeats(net, mel, CHUNK, (share) => onProgress?.('beats', share))
@@ -94,7 +104,7 @@ export async function analyze(pcm: Pcm, net: BeatNet, onProgress?: (step: Analys
     phrases: findPhrases(bars),
     key: findKey(notes),
     hits: hitCurve(levels),
-    wave: drawable(levels),
+    wave,
   }
 }
 

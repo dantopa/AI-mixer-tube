@@ -40,7 +40,10 @@ page.onmessage = ({ data }) => {
 async function listen({ job, left, right }: ToEar): Promise<void> {
   try {
     page.postMessage({ type: 'sketch', job, analysis: sketch({ left, right }) })
-    const analysis = await analyze({ left, right }, net, (step, share) => page.postMessage({ type: 'progress', job, step, share }))
+    const analysis = await analyze({ left, right }, net, {
+      progress: (step, share) => page.postMessage({ type: 'progress', job, step, share }),
+      wave: (wave) => page.postMessage({ type: 'wave', job, wave }),
+    })
     page.postMessage({ type: 'heard', job, analysis })
   } catch (e) {
     page.postMessage({ type: 'failed', job, reason: e instanceof NoBeatError ? 'no-beat' : 'error', message: e instanceof Error ? e.message : String(e) })

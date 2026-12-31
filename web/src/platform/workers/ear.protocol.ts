@@ -10,6 +10,8 @@ export interface ToEar {
 export type FromEar =
   /** First, and quickly: enough to start playing it. */
   | { type: 'sketch'; job: number; analysis: Analysis }
+  /** What it looks like, for drawing it while the rest is worked out. */
+  | { type: 'wave'; job: number; wave: Uint8Array<ArrayBuffer> }
   | { type: 'progress'; job: number; step: AnalysisStep; share: number }
   | { type: 'heard'; job: number; analysis: Analysis }
   | { type: 'failed'; job: number; reason: 'no-beat' | 'error'; message: string }

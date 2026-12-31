@@ -46,7 +46,7 @@ describe('the sound in a real browser', () => {
     const set = compileSet(known.songs as { id: string; analysis: Analysis }[], known.transitions as Transition[])
 
     await stage.record()
-    await page.evaluate(() => window.booth.hearChange(0, 2))
+    await page.evaluate(() => window.booth.hearChange(window.booth.changes.value[0], 2))
     await page.evaluate(() => window.booth.play())
     const mix = (set.spans[1].alone - set.spans[1].enters) / SAMPLE_RATE
     await page.waitForTimeout((mix + 4) * 1000)
@@ -54,7 +54,7 @@ describe('the sound in a real browser', () => {
 
     // The same stretch, from the same description, rendered here.
     const from = set.spans[1].enters - 2 * SAMPLE_RATE
-    const shelf = Object.fromEntries(Object.entries(songs).map(([id, song]) => [id, compact(song.left, song.right)]))
+    const shelf = Object.fromEntries(known.songs.map(({ id }) => [id, compact(songs[id.split('|')[0]].left, songs[id.split('|')[0]].right)]))
     const renderer = new SetRenderer(set.timeline, (id) => shelf[id])
     renderer.seek(from)
     const hops = Math.ceil(((mix + 3) * SAMPLE_RATE) / HOP)
@@ -79,7 +79,8 @@ describe('the sound in a real browser', () => {
     let worst = 0
     const n = Math.min(left.length, tape.left.length - shift)
     for (let i = 8000; i < n; i++) worst = Math.max(worst, Math.abs(tape.left[shift + i] - left[i]), Math.abs(tape.right[shift + i] - right[i]))
-    console.log({ bpm: known.songs.map((s) => s.analysis.grid.bpm.toFixed(2)), style: known.transitions[0].style, mix, seconds: n / SAMPLE_RATE, worst, dry: await page.evaluate(() => (window.booth as unknown as { speaker: { dry: number } }).speaker.dry) })
+    console.log({ bpm: known.songs.map((s) => s.analysis.grid.bpm.toFixed(2)), style: known.transitions[0].style, mix, seconds: n / SAMPLE_RATE, worst, dry: await page.evaluate(() => window.booth.dry) })
+    expect(await page.evaluate(() => window.booth.dry)).toBe(0)
     expect(n / SAMPLE_RATE).toBeGreaterThan(mix + 2)
     expect(worst).toBeLessThan(1e-4)
     expect(stage.complaints).toEqual([])

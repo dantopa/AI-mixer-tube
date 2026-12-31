@@ -1,103 +1,180 @@
 import { batch, computed, effect, signal, type ReadonlySignal } from '@preact/signals'
 import { ANALYSIS_VERSION, type Analysis } from '../core/analysis/analyze.ts'
 import { SAMPLE_RATE } from '../core/audio.ts'
-import type { Taste, Wish } from '../core/mix/director.ts'
+import { pairKey, type Taste, type Wish } from '../core/mix/director.ts'
 import { bestOrder, stepCost } from '../core/mix/order.ts'
-import type { Style } from '../core/mix/transition.ts'
+import { compileSet, type CompiledSet, type SetSong } from '../core/mix/set.ts'
 import { decode, UnplayableError } from '../platform/audio/decode.ts'
 import { Output } from '../platform/audio/output.ts'
 import { Drawer } from '../platform/storage/drawer.ts'
 import type { FromDj, PlannedSet, ToDj } from '../platform/workers/dj.protocol.ts'
 import type { FromEar, ToEar } from '../platform/workers/ear.protocol.ts'
+import { CannotPlay, type Library, type Tune } from './library.ts'
 
-/** A song on the desk. */
-export interface Song {
-  id: string
-  title: string
-  artist: string
-  cover?: string
-  /** Whom to credit, when the licence asks for it. */
-  credit?: string
-}
-
+/** How far the DJ is with a song. */
 export type Hearing =
   | { state: 'queued' }
-  | { state: 'opening' }
-  | { state: 'listening'; share: number }
+  /** Bringing it from wherever it is. */
+  | { state: 'opening'; share: number }
+  | { state: 'listening'; share: number; wave?: Uint8Array }
   | { state: 'ready'; analysis: Analysis }
-  | { state: 'failed'; why: 'unplayable' | 'no-beat' | 'lost' | 'error'; detail: string }
+  | { state: 'failed'; why: Failure; detail: string }
 
-/** Where the encoded bytes of a song come from. The booth does not know or care. */
-export interface Shelf {
-  bytes(id: string, signal: AbortSignal): Promise<ArrayBuffer>
-}
+export type Failure =
+  /** This browser cannot read the file. */
+  | 'format'
+  /** No steady pulse: nothing to hook on. */
+  | 'no-beat'
+  /** No source may put it on a deck; [detail] says why, in the person's words. */
+  | 'refused'
+  | 'error'
 
 /** What is happening on the decks. */
 export interface Now {
-  /** Index of the song that leads, and the second of it being heard. */
-  song: number
+  /** The song that leads, and its place in the plan. */
+  id: string | null
+  index: number
+  /** Seconds since it came in, and how long it stays. */
   second: number
-  /** The change under way: which one, and how far (0..1). */
-  mixing: { index: number; share: number } | null
+  stays: number
+  /** 0..1 while a change is under way: the next song is coming in. */
+  mixing: number | null
   /** Seconds until the next change starts; null when none is planned. */
   nextIn: number | null
 }
 
-const QUIET: Now = { song: 0, second: 0, mixing: null, nextIn: null }
+export interface PlannedChange {
+  from: string
+  to: string
+  /** Set frames. */
+  enters: number
+  alone: number
+}
+
+const QUIET: Now = { id: null, index: 0, second: 0, stays: 0, mixing: null, nextIn: null }
 
 /** Seconds of finished sound kept ahead of the speaker: with the page in view, and with it hidden or locked. */
 const AHEAD = { visible: 0.35, hidden: 3 }
+
+/** What survives closing the page. */
+interface Desk {
+  tunes: string[]
+  heardIn: [string, string][]
+  autoOrder: boolean
+  taste: Taste
+  wishes: [string, Wish][]
+}
 
 /**
  * The booth: every decision of the person and everything the page shows goes through here. It keeps the desk (which songs,
  * in what order), has them listened to, hands the DJ what it asks for, and starts and stops the music.
  */
 export class Booth {
-  readonly songs = signal<Song[]>([])
+  readonly songs = signal<Tune[]>([])
   readonly hearing = signal<ReadonlyMap<string, Hearing>>(new Map())
   readonly plan = signal<PlannedSet | null>(null)
   readonly playing = signal(false)
   readonly taste = signal<Taste>({ stay: 120 })
+  readonly wishes = signal<ReadonlyMap<string, Wish>>(new Map())
   /** The DJ picks the order of what has not played yet, until the person moves something by hand. */
   readonly autoOrder = signal(true)
   /** The song the DJ is still waiting for, when the music had to stop for it. */
   readonly waitingFor = signal<string | null>(null)
   readonly now = signal<Now>(QUIET)
-  readonly trouble = signal<string | null>(null)
+  /** Something the person should hear about, once: a source that did not answer, a file that could not be read. */
+  readonly notice = signal<string | null>(null)
+  /** Where the music was before jumping to listen to a change; null when there is nothing to go back to. */
+  readonly cameFrom = signal<number | null>(null)
 
-  /** Songs that can no longer be moved: played, playing, or already being mixed in. */
+  /** The whole set with its curves, as the page draws it. */
+  readonly set: ReadonlySignal<CompiledSet | null>
+  readonly changes: ReadonlySignal<PlannedChange[]>
+  /** Songs at the top of the list that can no longer be moved: played, playing, or already being mixed in. */
   readonly settled: ReadonlySignal<number>
 
-  private readonly shelf: Shelf
+  readonly library: Library
   private readonly dj: Worker
   private readonly ear: Worker
   private output: Promise<Output> | null = null
   private speaker: Output | null = null
   private readonly analyses = new Drawer<Analysis>('analyses')
+  private readonly desk = new Drawer<Desk>('desk')
+  /** What the first song plays with until it has been heard whole. */
+  private readonly sketches = new Map<string, Analysis>()
+  /** The exact recording each song was heard in: another file of it may start elsewhere, and the beats would be off. */
+  private readonly heardIn = new Map<string, string>()
   private job = 0
   private busy: { job: number; id: string; stop: AbortController } | null = null
   /** Decoding is what takes memory: one at a time. */
   private decoding: Promise<unknown> = Promise.resolve()
   private started = false
+  private saving: ReturnType<typeof setTimeout> | undefined
 
-  constructor(shelf: Shelf) {
-    this.shelf = shelf
+  constructor(library: Library) {
+    this.library = library
     this.dj = new Worker(new URL('../platform/workers/dj.worker.ts', import.meta.url), { type: 'module', name: 'dj' })
     this.ear = new Worker(new URL('../platform/workers/ear.worker.ts', import.meta.url), { type: 'module', name: 'ear' })
     this.dj.onmessage = ({ data }: MessageEvent<FromDj>) => this.fromDj(data)
     this.ear.onmessage = ({ data }: MessageEvent<FromEar>) => this.fromEar(data)
-    this.settled = computed(() => (this.started || this.playing.value ? Math.max(this.now.value.song, this.now.value.mixing?.index ?? -1) + 1 + (this.now.value.nextIn !== null && this.now.value.nextIn < 3 ? 1 : 0) : 0))
-    effect(() => this.tell({ type: 'order', ids: this.songs.value.map((s) => s.id) }))
+
+    this.set = computed(() => {
+      const plan = this.plan.value
+      if (!plan) return null
+      const songs: SetSong[] = []
+      for (const id of plan.songs) {
+        const analysis = this.analysisOf(id) ?? this.sketches.get(id)
+        if (!analysis) return null
+        songs.push({ id, analysis })
+      }
+      return compileSet(songs, plan.transitions)
+    })
+    this.changes = computed(() => {
+      const plan = this.plan.value
+      return (plan?.transitions ?? []).map((_, i) => ({ from: plan!.songs[i], to: plan!.songs[i + 1], enters: plan!.spans[i + 1].enters, alone: plan!.spans[i + 1].alone }))
+    })
+    this.settled = computed(() => {
+      const { id, index, mixing, nextIn } = this.now.value
+      if (!id || !this.started) return 0
+      const underWay = mixing !== null || (nextIn !== null && nextIn < 2)
+      const last = underWay ? (this.plan.value?.songs[index + 1] ?? id) : id
+      return this.songs.value.findIndex((s) => s.id === last) + 1
+    })
+    // A song that cannot be mixed must not hold up the ones after it.
+    const order = computed(() => this.songs.value.filter((s) => this.hearing.value.get(s.id)?.state !== 'failed').map((s) => s.id))
+    let sent = ''
+    effect(() => {
+      const ids = order.value
+      if (sent === ids.join('\n')) return
+      sent = ids.join('\n')
+      this.tell({ type: 'order', ids })
+    })
     effect(() => this.tell({ type: 'taste', taste: this.taste.value }))
+    effect(() => {
+      this.keep({ tunes: this.songs.value.map((s) => s.id), autoOrder: this.autoOrder.value, taste: this.taste.value, wishes: [...this.wishes.value] })
+    })
+    library.onChange(() => (this.songs.value = this.songs.value.map((s) => library.tune(s.id) ?? s)))
     setInterval(() => this.look(), 125)
     document.addEventListener('visibilitychange', () => this.tell({ type: 'ahead', seconds: document.hidden ? AHEAD.hidden : AHEAD.visible }))
   }
 
+  /** Puts back what was on the desk the last time. */
+  async restore(): Promise<void> {
+    const desk = await this.desk.get('set')
+    if (!desk || this.songs.value.length > 0) return
+    for (const [id, audio] of desk.heardIn) this.heardIn.set(id, audio)
+    batch(() => {
+      this.taste.value = desk.taste
+      for (const [key, wish] of desk.wishes) this.wish(...(key.split('>') as [string, string]), wish)
+      this.add(desk.tunes.map((id) => this.library.tune(id)).filter((t) => t !== undefined))
+      this.autoOrder.value = desk.autoOrder
+    })
+  }
+
   // ---- the desk -------------------------------------------------------------------------------------------------------
 
-  add(songs: Song[]): void {
+  add(tunes: Tune[]): void {
     const known = new Set(this.songs.value.map((s) => s.id))
-    const fresh = songs.filter((s) => !known.has(s.id) && known.add(s.id))
+    const fresh = tunes.filter((s) => !known.has(s.id) && known.add(s.id))
     if (fresh.length === 0) return
     batch(() => {
       this.songs.value = [...this.songs.value, ...fresh]
@@ -106,9 +183,12 @@ export class Booth {
     void this.listen()
   }
 
+  canMove(id: string): boolean {
+    return this.songs.value.findIndex((s) => s.id === id) >= this.settled.value
+  }
+
   remove(id: string): void {
-    const i = this.songs.value.findIndex((s) => s.id === id)
-    if (i < 0 || i < this.settled.value) return
+    if (!this.canMove(id)) return
     if (this.busy?.id === id) this.busy.stop.abort()
     batch(() => {
       this.songs.value = this.songs.value.filter((s) => s.id !== id)
@@ -123,9 +203,9 @@ export class Booth {
     const list = [...this.songs.value]
     const from = list.findIndex((s) => s.id === id)
     const first = this.settled.value
-    if (from < first || to < first || from === to) return
+    if (from < first || from === to) return
     const [song] = list.splice(from, 1)
-    list.splice(Math.min(to, list.length), 0, song)
+    list.splice(Math.min(Math.max(first, to), list.length), 0, song)
     batch(() => {
       this.autoOrder.value = false
       this.songs.value = list
@@ -137,21 +217,33 @@ export class Booth {
     const first = this.settled.value
     const songs = this.songs.value
     const fixed = songs.slice(0, first)
-    const analysis = (s: Song) => {
-      const h = this.hearing.value.get(s.id)
-      return h?.state === 'ready' ? h.analysis : null
-    }
-    const ready = songs.slice(first).filter((s) => analysis(s))
-    const rest = songs.slice(first).filter((s) => !analysis(s))
-    const last = fixed.at(-1)
-    const chain = last && analysis(last) ? [last, ...ready] : ready
-    const order = bestOrder(chain.length, (a, b) => stepCost(analysis(chain[a])!, analysis(chain[b])!), chain.length > ready.length ? 0 : undefined)
+    const ready = songs.slice(first).filter((s) => this.analysisOf(s.id))
+    const rest = songs.slice(first).filter((s) => !this.analysisOf(s.id))
+    const last = fixed.findLast((s) => this.analysisOf(s.id))
+    const chain = last ? [last, ...ready] : ready
+    const order = bestOrder(chain.length, (a, b) => stepCost(this.analysisOf(chain[a].id)!, this.analysisOf(chain[b].id)!), last ? 0 : undefined)
     const sorted = order.map((i) => chain[i]).filter((s) => s !== last)
     const list = [...fixed, ...sorted, ...rest]
     batch(() => {
       this.autoOrder.value = true
       if (list.some((s, i) => s !== songs[i])) this.songs.value = list
     })
+  }
+
+  /** An empty desk. */
+  async clear(): Promise<void> {
+    await this.pause()
+    this.busy?.stop.abort()
+    this.started = false
+    batch(() => {
+      this.songs.value = []
+      this.hearing.value = new Map()
+      this.wishes.value = new Map()
+      this.autoOrder.value = true
+      this.cameFrom.value = null
+      this.now.value = QUIET
+    })
+    this.seek(0)
   }
 
   // ---- the music ------------------------------------------------------------------------------------------------------
@@ -168,6 +260,7 @@ export class Booth {
       // A call came in, or another app took the sound: show it stopped, so that one tap brings it back.
       if (speaker.state !== 'running' && this.playing.value) this.playing.value = false
     })
+    if (this.atTheEnd()) this.seek(0)
     await speaker.run(true)
     this.started = true
     this.playing.value = true
@@ -178,23 +271,32 @@ export class Booth {
     await this.speaker?.run(false)
   }
 
+  /** To a frame of the set. */
   seek(frame: number): void {
     this.tell({ type: 'seek', frame: Math.max(0, frame) })
   }
 
-  /** To a few seconds before change [index], to hear it coming. */
-  hearChange(index: number, before = 6): void {
-    const span = this.plan.value?.spans[index + 1]
-    if (span) this.seek(span.enters - before * SAMPLE_RATE)
+  /** Jumps to a few seconds before a change, to hear it coming, and remembers where the music was. */
+  hearChange(change: { enters: number }, before = 5): void {
+    if (this.cameFrom.value === null && this.started) this.cameFrom.value = this.heard()
+    this.seek(change.enters - before * SAMPLE_RATE)
   }
 
-  /** To the start of song [index]. */
-  jumpTo(index: number): void {
-    const span = this.plan.value?.spans[index]
-    if (span) this.seek(index === 0 ? 0 : span.alone)
+  goBack(): void {
+    if (this.cameFrom.value !== null) this.seek(this.cameFrom.value)
+    this.cameFrom.value = null
   }
 
-  /** To the next song, now: at the first good moment. */
+  /** To the start of a song. */
+  jumpTo(id: string): void {
+    const plan = this.plan.value
+    const i = plan?.songs.indexOf(id) ?? -1
+    if (i < 0) return
+    this.cameFrom.value = null
+    this.seek(i === 0 ? 0 : plan!.spans[i].alone)
+  }
+
+  /** On to the next song at the first good moment. */
   mixNow(): void {
     this.tell({ type: 'mix-now' })
   }
@@ -205,22 +307,27 @@ export class Booth {
 
   /** Set frame being heard, for whatever is drawn on every frame. */
   heard(): number {
-    return this.speaker?.heard() ?? 0
+    return this.speaker?.heard() ?? this.asked
+  }
+
+  /** Times the sound has run dry since the start. */
+  get dry(): number {
+    return this.speaker?.dry ?? 0
   }
 
   // ---- how it mixes ---------------------------------------------------------------------------------------------------
 
-  setStay(stay: number): void {
-    this.taste.value = { ...this.taste.value, stay }
-  }
-
-  setStyle(style: Style | undefined): void {
-    this.taste.value = { ...this.taste.value, style }
-  }
-
   /** The person's word on the change between two songs; null leaves it to the DJ again. */
   wish(from: string, to: string, wish: Wish | null): void {
+    const next = new Map(this.wishes.value)
+    if (wish) next.set(pairKey(from, to), wish)
+    else next.delete(pairKey(from, to))
+    this.wishes.value = next
     this.tell({ type: 'wish', from, to, wish })
+  }
+
+  wishFor(from: string, to: string): Wish | undefined {
+    return this.wishes.value.get(pairKey(from, to))
   }
 
   analysisOf(id: string): Analysis | null {
@@ -228,9 +335,18 @@ export class Booth {
     return h?.state === 'ready' ? h.analysis : null
   }
 
+  /** Something to draw a song with, from the first second. */
+  waveOf(id: string): Uint8Array | null {
+    const h = this.hearing.value.get(id)
+    return h?.state === 'ready' ? h.analysis.wave : h?.state === 'listening' ? (h.wave ?? null) : null
+  }
+
   // ---- behind the desk ------------------------------------------------------------------------------------------------
 
+  private asked = 0
+
   private tell(m: ToDj, transfer: Transferable[] = []): void {
+    if (m.type === 'seek') this.asked = m.frame
     this.dj.postMessage(m, transfer)
   }
 
@@ -251,56 +367,83 @@ export class Booth {
         break
       case 'error':
         console.error('[dj]', m.message)
-        this.trouble.value = m.message.split('\n')[0]
         break
     }
   }
 
+  /** Hands the DJ the sound of a song: the very recording it was heard in. */
   private async deliver(id: string): Promise<void> {
     try {
-      const { left, right } = await this.open(id, new AbortController().signal)
+      const before = this.heardIn.get(id)
+      const { left, right, audio } = await this.open(id, new AbortController().signal)
+      if (before && audio !== before && this.analysisOf(id)) {
+        // That file is gone and this is another one: what is known about the beats does not hold for it.
+        this.tell({ type: 'no-sound', id })
+        this.hear([[id, { state: 'queued' }]])
+        void this.listen()
+        return
+      }
       this.tell({ type: 'sound', id, left, right }, [left.buffer, right.buffer])
     } catch (e) {
       this.tell({ type: 'no-sound', id })
-      this.hear([[id, { state: 'failed', why: e instanceof UnplayableError ? 'unplayable' : 'lost', detail: String(e) }]])
+      this.hear([[id, failure(e)]])
     }
   }
 
-  private open(id: string, signal: AbortSignal) {
-    const turn = this.decoding.then(async () => {
-      const bytes = await this.shelf.bytes(id, signal)
+  private async open(id: string, signal: AbortSignal, onProgress?: (share: number) => void) {
+    const { library } = this
+    const known = this.heardIn.get(id)
+    const i = this.songs.value.findIndex((s) => s.id === id)
+    const neighbours = [this.songs.value[i - 1], this.songs.value[i + 1]].flatMap((s) => (s ? [s.id] : []))
+    const request = { neighbours, signal, onProgress }
+    const sealed = await library.openForDeck(id, { ...request, audio: known }).catch((e: unknown) => {
+      if (known === undefined || signal.aborted) throw e
+      return library.openForDeck(id, request)
+    })
+    if (sealed.notice) this.notice.value = sealed.notice
+    this.heardIn.set(id, sealed.audio)
+    const turn = this.decoding.then(() => {
       signal.throwIfAborted()
-      return decode(bytes)
+      return decode(library.unseal(sealed))
     })
     this.decoding = turn.catch(() => {})
-    return turn
+    return { ...(await turn), audio: sealed.audio }
   }
 
   /** Has the most urgent song listened to: what plays next comes first, whatever the order they arrived in. */
   private async listen(): Promise<void> {
     if (this.busy) return
-    const { value: songs } = this.songs
-    const pending = (s: Song) => this.hearing.value.get(s.id)?.state === 'queued'
-    const from = this.now.value.song
+    const songs = this.songs.value
+    const pending = (s: Tune) => this.hearing.value.get(s.id)?.state === 'queued'
+    const from = Math.max(0, songs.findIndex((s) => s.id === this.now.value.id))
     const next = songs.slice(from).find(pending) ?? songs.find(pending)
     if (!next) return
-    const busy = (this.busy = { job: ++this.job, id: next.id, stop: new AbortController() })
-    this.hear([[next.id, { state: 'opening' }]])
+    const { id } = next
+    const busy = (this.busy = { job: ++this.job, id, stop: new AbortController() })
+    const { signal } = busy.stop
+    this.hear([[id, { state: 'opening', share: 0 }]])
     try {
-      const known = await this.analyses.get(next.id)
-      if (known?.version === ANALYSIS_VERSION) {
-        this.learn(next.id, known)
-        this.done(busy.job)
-        return
-      }
-      const { left, right } = await this.open(next.id, busy.stop.signal)
-      if (busy.stop.signal.aborted) throw busy.stop.signal.reason
-      this.hear([[next.id, { state: 'listening', share: 0 }]])
+      const before = this.heardIn.get(id)
+      if (before && (await this.recall(id, before))) return this.done(busy.job)
+      const { left, right, audio } = await this.open(id, signal, (share) => {
+        if (!signal.aborted) this.hear([[id, { state: 'opening', share }]])
+      })
+      signal.throwIfAborted()
+      if (await this.recall(id, audio)) return this.done(busy.job)
+      this.hear([[id, { state: 'listening', share: 0 }]])
       this.ear.postMessage({ type: 'listen', job: busy.job, left, right } satisfies ToEar, [left.buffer, right.buffer])
     } catch (e) {
-      if (!busy.stop.signal.aborted) this.hear([[next.id, { state: 'failed', why: e instanceof UnplayableError ? 'unplayable' : 'lost', detail: String(e) }]])
+      if (!signal.aborted) this.hear([[id, failure(e)]])
       this.done(busy.job)
     }
+  }
+
+  /** Whether that exact recording had been heard on another day. */
+  private async recall(id: string, audio: string): Promise<boolean> {
+    const known = await this.analyses.get(audio)
+    if (known?.version !== ANALYSIS_VERSION || !this.songs.value.some((s) => s.id === id)) return false
+    this.learn(id, known)
+    return true
   }
 
   private done(job: number): void {
@@ -312,33 +455,50 @@ export class Booth {
   private fromEar(m: FromEar): void {
     const id = this.busy?.job === m.job ? this.busy.id : null
     const onDesk = id !== null && this.songs.value.some((s) => s.id === id)
-    switch (m.type) {
-      case 'sketch':
-        if (id && onDesk && this.songs.value[0]?.id === id) this.tell({ type: 'learn', id, analysis: m.analysis })
-        break
-      case 'progress': {
-        const share = m.step === 'listening' ? m.share * 0.15 : m.step === 'beats' ? 0.15 + 0.8 * m.share : 0.97
-        if (id && onDesk) this.hear([[id, { state: 'listening', share }]])
-        break
-      }
-      case 'heard':
-        if (id && onDesk) {
-          void this.analyses.put(id, m.analysis)
+    const known = id ? this.hearing.value.get(id) : undefined
+    const wave = known?.state === 'listening' ? known.wave : undefined
+    if (id && onDesk) {
+      switch (m.type) {
+        case 'sketch':
+          if (this.songs.value[0].id === id) {
+            this.sketches.set(id, m.analysis)
+            this.tell({ type: 'learn', id, analysis: m.analysis })
+          }
+          break
+        case 'wave':
+          this.hear([[id, { state: 'listening', share: 0.05, wave: m.wave }]])
+          break
+        case 'progress':
+          this.hear([[id, { state: 'listening', share: m.step === 'listening' ? 0.05 + m.share * 0.1 : m.step === 'beats' ? 0.15 + 0.8 * m.share : 0.97, wave }]])
+          break
+        case 'heard':
+          void this.analyses.put(this.heardIn.get(id)!, m.analysis)
           this.learn(id, m.analysis)
-        }
-        this.done(m.job)
-        break
-      case 'failed':
-        if (id && onDesk) this.hear([[id, { state: 'failed', why: m.reason, detail: m.message }]])
-        this.done(m.job)
-        break
+          break
+        case 'failed':
+          this.hear([[id, { state: 'failed', why: m.reason, detail: m.message }]])
+          break
+      }
     }
+    if (m.type === 'heard' || m.type === 'failed') this.done(m.job)
   }
 
   private learn(id: string, analysis: Analysis): void {
     this.tell({ type: 'learn', id, analysis })
     this.hear([[id, { state: 'ready', analysis }]])
+    const { bpm } = analysis.grid
+    this.library.heard(id, { bpm, key: analysis.key && analysis.key.confidence > 0.3 ? { tonic: analysis.key.tonic, minor: analysis.key.minor } : undefined })
     if (this.autoOrder.value) this.arrange()
+  }
+
+  private keep(part: Omit<Desk, 'heardIn'>): void {
+    clearTimeout(this.saving)
+    this.saving = setTimeout(() => void this.desk.put('set', { ...part, heardIn: part.tunes.flatMap((id) => (this.heardIn.has(id) ? [[id, this.heardIn.get(id)!] as [string, string]] : [])) }), 400)
+  }
+
+  private atTheEnd(): boolean {
+    const plan = this.plan.value
+    return plan !== null && plan.length > 0 && this.heard() >= plan.length - 0.05 * SAMPLE_RATE
   }
 
   /** Where we are, a few times a second: for everything written in words and numbers. */
@@ -349,15 +509,28 @@ export class Booth {
       return
     }
     const at = this.heard()
-    let song = 0
-    for (let i = 0; i < plan.spans.length; i++) if (plan.spans[i].alone <= at) song = i
-    const next = plan.spans[song + 1]
-    const mixing = next && at >= next.enters && at < next.alone ? { index: song, share: (at - next.enters) / (next.alone - next.enters) } : null
-    this.now.value = {
-      song,
-      second: (at - plan.spans[song].enters) / SAMPLE_RATE,
+    let index = 0
+    for (let i = 0; i < plan.spans.length; i++) if (plan.spans[i].alone <= at) index = i
+    const span = plan.spans[index]
+    const next = plan.spans[index + 1]
+    const mixing = next && at >= next.enters && at < next.alone ? (at - next.enters) / (next.alone - next.enters) : null
+    const now: Now = {
+      id: plan.songs[index],
+      index,
+      second: Math.max(0, at - span.enters) / SAMPLE_RATE,
+      stays: (span.ends - span.enters) / SAMPLE_RATE,
       mixing,
-      nextIn: next && !mixing ? (next.enters - at) / SAMPLE_RATE : null,
+      nextIn: next && mixing === null ? Math.max(0, next.enters - at) / SAMPLE_RATE : null,
     }
+    const before = this.now.value
+    if (Object.entries(now).some(([k, v]) => before[k as keyof Now] !== v)) this.now.value = now
+    const more = this.songs.value.some((s) => ['queued', 'opening', 'listening'].includes(this.hearing.value.get(s.id)?.state ?? ''))
+    if (this.playing.value && !next && !more && this.atTheEnd()) void this.pause()
   }
+}
+
+function failure(e: unknown): Hearing {
+  if (e instanceof UnplayableError) return { state: 'failed', why: 'format', detail: '' }
+  if (e instanceof CannotPlay) return { state: 'failed', why: 'refused', detail: e.message }
+  return { state: 'failed', why: 'error', detail: e instanceof Error ? e.message : String(e) }
 }
