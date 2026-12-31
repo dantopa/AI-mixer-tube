@@ -1,0 +1,136 @@
+/**
+ * The contract between the app and every place music comes from.
+ *
+ * The app, the catalogue and the audio engine only know what is in this file. A connector (local files, Google Drive,
+ * Audius, a plugin somebody wrote for their own server) translates its source into these types and nothing else leaves it:
+ * no tokens, no source-specific errors, no "if it is Audius" anywhere outside the Audius connector.
+ */
+
+/** Version of this contract. A connector written for another major version is refused. */
+export const CONTRACT_VERSION = '1.0'
+
+export type SourceId = string
+
+export interface Capabilities {
+  /** `search` exists: the source can be asked for songs by text. */
+  search: boolean
+  /** `scan` exists: the source can list everything the user has in it, page by page. */
+  libraryScan: boolean
+  /** `pick` exists: the user chooses songs in a dialog of the source itself (Google's file chooser, the system's). */
+  pick: boolean
+  /**
+   * The connector ASKS to be mixed: its terms allow it and the app can read the whole encoded song. Asking is not
+   * getting: the app grants it (see `mixPolicy.ts`), so a plugin cannot give itself the permission.
+   */
+  canMix: boolean
+  /** What may sound at the same time as a song of this source. */
+  mixWith: 'any' | 'same-source'
+  /** How long the bytes of a song may be kept. Audius allows the session and no more; the user's own files, for good. */
+  keep: 'nothing' | 'session' | 'forever'
+}
+
+export type ConnectionStatus =
+  | { state: 'ready'; account?: string; expiresAt?: number }
+  | { state: 'disconnected' }
+  /** The permission ran out and only a tap of the user can renew it. */
+  | { state: 'expired' }
+  /** Built, but it needs a credential that only the owner of the app can create. */
+  | { state: 'needs-setup'; missing: string }
+  | { state: 'failed'; reason: string }
+
+export interface TrackQuery {
+  text: string
+  /** At most this many songs per page. */
+  limit?: number
+  /** `next` of the page before. */
+  cursor?: string
+}
+
+export interface MusicalKey {
+  /** 0 = C ... 11 = B. */
+  tonic: number
+  mode: 'major' | 'minor'
+}
+
+/** Why one song cannot be mixed although its source can. */
+export type MixBlock = 'licence' | 'gated'
+
+/** A song as its source describes it. Nothing here has been checked against the catalogue yet. */
+export interface SourceTrack {
+  /** The song's id inside the source. Stable: the same song keeps it between scans. */
+  id: string
+  title: string
+  artists: string[]
+  album?: string
+  albumArtist?: string
+  year?: number
+  durationSec?: number
+  isrc?: string
+  /** MusicBrainz id of the RECORDING, when the tags carry it. */
+  mbid?: string
+  artworkUrl?: string
+  /** What the source says about tempo and key. The app's own analysis is kept apart and wins. */
+  bpm?: number
+  key?: MusicalKey
+  sizeBytes?: number
+  mimeType?: string
+  /** False when the song exists but cannot be played now: deleted, paid, blocked for this user. */
+  playable: boolean
+  mixBlock?: MixBlock
+  /** Whom to credit, and how, wherever the song is shown or a mix with it is exported. */
+  credit?: { text: string; url?: string; licence?: string }
+}
+
+export interface SearchPage {
+  tracks: SourceTrack[]
+  next?: string
+}
+
+export interface ScanPage {
+  tracks: SourceTrack[]
+  /** Where to go on. Absent on the last page. Must stay valid across restarts: that is what makes a scan resumable. */
+  next?: string
+  /** Songs in the whole library, when the source knows. */
+  total?: number
+}
+
+export type Playable =
+  /** The app reads the bytes itself: the address must allow it (CORS) and need no secret header. */
+  | { kind: 'audio'; url: string; mimeType: string; expiresAt?: number; sizeBytes?: number }
+  /** The connector already has the bytes (a local file), or had to fetch them itself because that takes its token. */
+  | { kind: 'blob'; blob: Blob; mimeType: string }
+  /** Sounds inside somebody else's player. There are no bytes, so it can never enter a deck. */
+  | { kind: 'external-player'; playerId: string; ref: string }
+
+export interface PlayableRequest {
+  /** 'deck' needs the whole song to analyse and mix it; 'listen' may start with the first bytes. */
+  purpose: 'deck' | 'listen'
+  signal?: AbortSignal
+  onProgress?: (received: number, total?: number) => void
+}
+
+export interface SourceConnector {
+  readonly id: SourceId
+  readonly name: string
+  readonly apiVersion: string
+  readonly capabilities: Capabilities
+  status(): ConnectionStatus
+  /** May open a window of the source, so the app calls it from a tap. */
+  connect(signal?: AbortSignal): Promise<ConnectionStatus>
+  disconnect(): Promise<void>
+  search?(query: TrackQuery, signal?: AbortSignal): Promise<SearchPage>
+  scan?(cursor?: string, signal?: AbortSignal): Promise<ScanPage>
+  pick?(signal?: AbortSignal): Promise<SourceTrack[]>
+  /** Every failure is a `SourceError`, except the caller's own cancellation (an `AbortError`). */
+  getPlayable(sourceTrackId: string, request: PlayableRequest): Promise<Playable>
+  /** Tells when the status changes on its own: a permission that ran out, a plugin that died. */
+  onStatus?(listener: (status: ConnectionStatus) => void): () => void
+}
+
+/** A connector is accepted when its major version is ours and its minor is not newer than ours. */
+export function speaksOurContract(apiVersion: string): boolean {
+  const parse = (v: string) => /^(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number)
+  const theirs = parse(apiVersion)
+  const ours = parse(CONTRACT_VERSION)
+  return theirs !== undefined && ours !== undefined && theirs[0] === ours[0] && theirs[1] <= ours[1]
+}
