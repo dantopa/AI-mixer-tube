@@ -4,6 +4,7 @@ import type { Booth } from '../../app/booth.ts'
 import type { Finding, Source, Tune } from '../../app/library.ts'
 import type { Listener } from '../../app/listener.ts'
 import { Icon } from '../bits/Icon.tsx'
+import { Picture } from '../bits/Picture.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
 import { close, open } from '../sheets.ts'
 import { clock, plainTitle } from '../words.ts'
@@ -121,7 +122,7 @@ function Found({ tune, booth, listener }: { tune: Tune; booth: Booth; listener: 
         onClick={() => void listener.toggle(tune.id)}
         aria-label={now && now.state !== 'failed' ? `Parar ${title}` : `Escuchar ${title}`}
       >
-        {tune.cover ? <img src={tune.cover} alt="" width="48" height="48" loading="lazy" decoding="async" /> : null}
+        <Picture src={tune.cover} instead={null} />
         <Icon name={now && now.state !== 'failed' ? 'pause' : 'play'} />
       </button>
       <span class="row-text">

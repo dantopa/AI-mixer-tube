@@ -1,6 +1,6 @@
 # Fuentes de audio
 
-Un catálogo único, y conectores que dicen quién tiene cada tema. Construido el 31 de diciembre de 2026: catálogo, resolución, la puerta al deck, archivos propios, Google Drive, Audius, plugins y un backend chico. No hay nada publicado.
+Un catálogo único, y conectores que dicen quién tiene cada tema. Construido el 31 de diciembre de 2026: catálogo, resolución, la puerta al deck, archivos propios, Google Drive, Audius, plugins y un backend chico. La app está en línea; el backend, no.
 
 "Medido" quiere decir probado en Chromium 159 o contra el servicio real. Lo que no pude comprobar está en la [sección 10](#10-sin-verificar).
 
@@ -13,7 +13,7 @@ Un catálogo único, y conectores que dicen quién tiene cada tema. Construido e
    - Compilá con `VITE_GOOGLE_CLIENT_ID` y `VITE_GOOGLE_API_KEY`. Ninguna de las dos es secreta.
 2. **Audius.** Mandá la consulta de la [sección 11](#11-borrador-para-audius). En lo que se publica, sus temas se escuchan pero no se mezclan. Cuando contesten que sí por escrito, se compila con `VITE_AUDIUS_MIX=on`.
 3. **MusicBrainz.** Poné un contacto del proyecto, no tu mail personal, en [`server/wrangler.jsonc`](../server/wrangler.jsonc). Es gratis solo para uso no comercial.
-4. **Publicar.** Los pasos están en [`server/README.md`](../server/README.md). Si usás otro hosting, `connect.html` tiene que salir **sin** los encabezados COOP y COEP que lleva el resto.
+4. **Sumar el backend a lo publicado.** Los pasos están en [`server/README.md`](../server/README.md). Si te mudás a otro hosting, `connect.html` tiene que salir **sin** los encabezados COOP y COEP que lleva el resto.
 
 ## 2. Decisiones que tomé
 

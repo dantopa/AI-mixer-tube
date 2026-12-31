@@ -981,6 +981,10 @@ svg {
   overflow-y: auto;
   overscroll-behavior: contain;
   display: grid;
+  /* Never wider than the sheet, whatever the length of a title. */
+  grid-template-columns: minmax(0, 1fr);
+  /* As tall as what is in them. On its own, a row in a box that scrolls may stop at the min-height of its part. */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 20px;
   padding: 6px 22px calc(24px + env(safe-area-inset-bottom));
@@ -1108,10 +1112,11 @@ svg {
 .slides,
 .steppers {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0 28px;
 
   @media (min-width: 600px) {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1281,10 +1286,6 @@ svg {
 
     &::placeholder {
       color: var(--muted);
-    }
-
-    &::-webkit-search-cancel-button {
-      filter: invert(1);
     }
   }
 }

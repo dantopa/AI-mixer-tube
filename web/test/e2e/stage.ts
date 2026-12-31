@@ -107,7 +107,8 @@ export async function serve(): Promise<{ url: string; browser: Browser; stop: ()
   process.env.NODE_ENV = 'production'
   await build({ logLevel: 'error' })
   const server: PreviewServer = await preview({ logLevel: 'error', preview: { port: 0, open: false } })
-  const browser = await chromium.launch()
+  // On a machine without a language set, Chromium cannot open a file with an accent in its name.
+  const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } })
   return {
     url: server.resolvedUrls!.local[0],
     browser,

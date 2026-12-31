@@ -1,5 +1,5 @@
 import { useSignal, useSignalEffect } from '@preact/signals'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useLayoutEffect } from 'preact/hooks'
 import type { Booth } from '../app/booth.ts'
 import type { Listener } from '../app/listener.ts'
 import type { Tape } from '../app/tape.ts'
@@ -21,6 +21,8 @@ export function App({ booth, tape, listener }: { booth: Booth; tape: Tape; liste
   const empty = booth.songs.value.length === 0
   const dropping = useFileDrop((files) => void take(booth, files))
   useEffect(() => shortcuts(booth), [])
+  // The first songs bring another page. It opens at its top, however far down the finger had taken the one before.
+  useLayoutEffect(() => scrollTo(0, 0), [empty])
   return (
     <div class={empty ? 'app empty' : 'app'}>
       {!empty && (

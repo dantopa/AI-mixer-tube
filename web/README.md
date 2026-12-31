@@ -65,7 +65,18 @@ En un servidor de cuatro núcleos, con 36 temas reales (cumbia, reggaetón, hous
 
 ## Publicarla
 
-Es un sitio estático: `dist/` va a cualquier hosting. Conviene que mande dos encabezados, `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: credentialless`, salvo en `connect.html`: con ellos escucha con varios núcleos. [`vercel.json`](vercel.json) y [`server/_headers`](server/_headers) ya los traen.
+Está en línea desde el 31 de diciembre de 2026, en Cloudflare, como el Worker `bagracho`: solo los archivos, sin el [backend](server/README.md). Ahí servir archivos es [gratis y sin tope](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). La primera visita baja unos 12 MB; las que siguen, casi nada.
+
+Para subir una versión nueva, desde esta carpeta y con la sesión de Cloudflare abierta (`npx wrangler login`):
+
+```
+npx vite build && cp server/_headers dist/
+npx wrangler deploy --name bagracho --assets dist --compatibility-date 2026-12-01
+```
+
+Sin sesión, pero con alguien que pueda llamar a la API de Cloudflare (un asistente con el conector), los pasos están en [`tools/publish.ts`](tools/publish.ts).
+
+Es un sitio estático: `dist/` va a cualquier otro hosting. Conviene que mande dos encabezados, `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: credentialless`, salvo en `connect.html`: con ellos escucha con varios núcleos. [`vercel.json`](vercel.json) y [`server/_headers`](server/_headers) ya los traen. En el plan gratis de Vercel, ojo: los 100 GB por mes son para todos los proyectos de la cuenta juntos, y si se pasan la pueden pausar entera.
 
 Se configura al compilar, con variables de entorno. Ninguna es secreta: todo lo que hay en la página lo puede leer cualquiera.
 

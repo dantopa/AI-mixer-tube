@@ -14,11 +14,11 @@ Existe porque MusicBrainz acepta un pedido por segundo y pide saber quién llama
 
 ## Ponerlo en línea
 
-No está publicado. Hace falta una cuenta de Cloudflare (alcanza la gratis) y un contacto.
+La app está publicada sin él (ver [Publicarla](../README.md#publicarla)). Para sumarlo hace falta un contacto.
 
 1. **Completá `MB_CONTACT` en `wrangler.jsonc`.** Una web o un mail del proyecto: MusicBrainz escribe ahí si algo anda mal. Mientras esté vacío no se le pregunta nada. El archivo es público, así que no pongas un mail personal.
 2. `cd web/server && npx wrangler login`
-3. `npx wrangler deploy`. Compila la app y sube todo junto: la app y el backend quedan en la misma dirección.
+3. `npx wrangler deploy`. Compila la app y sube todo junto, al mismo Worker: la dirección no cambia.
 
 La API de MusicBrainz es [gratis para uso no comercial](https://musicbrainz.org/doc/MusicBrainz_API). Si la app algún día cobra, hay que hablar con ellos.
 

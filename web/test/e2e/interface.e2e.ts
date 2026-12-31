@@ -1,3 +1,6 @@
+import { copyFileSync, readFileSync } from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { Browser, Page } from 'playwright-core'
 import { devices } from 'playwright-core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -104,6 +107,115 @@ describe('the app in the hands of a person', () => {
     expect(await page.locator('.sorry').count()).toBe(0)
     await context.close()
   })
+
+  it('opens the desk at its top, and draws the covers that do not come', async () => {
+    // Like archive.org: whoever asks may read its songs, but it never says so about its pictures.
+    const theirs = http.createServer((q, r) => {
+      if (q.url === '/song.wav') r.writeHead(200, { 'access-control-allow-origin': '*' }).end(readFileSync(files[0]))
+      else if (q.url === '/cover.svg')
+        r.writeHead(200, { 'content-type': 'image/svg+xml' }).end('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>')
+      else r.writeHead(404).end()
+    })
+    await new Promise<void>((listening) => theirs.listen(0, '127.0.0.1', listening))
+    const host = `http://127.0.0.1:${(theirs.address() as AddressInfo).port}`
+    const song = (id: string, cover: string) => ({
+      id,
+      title: id,
+      artists: ['Los Tests'],
+      durationSec: 60,
+      url: `${host}/song.wav`,
+      cover: host + cover,
+    })
+    const list = {
+      name: 'Prueba',
+      blurb: '',
+      credit: { text: '', url: host, licence: '' },
+      songs: [song('Con tapa', '/cover.svg'), song('Sin tapa', '/no')],
+    }
+    const context = await app.browser.newContext({ ...devices['iPhone SE'], serviceWorkers: 'block' })
+    try {
+      const page = await context.newPage()
+      await page.route('**/sampler/songs.json', (route) => route.fulfill({ json: list }))
+      await page.goto(app.url)
+      const button = page.getByRole('button', { name: 'Probar con Prueba' })
+      await button.waitFor()
+      // The smallest phone there is: the last button is a little further down.
+      await page.evaluate(() => scrollTo(0, 999))
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0)
+      await button.evaluate((b) => (b as HTMLButtonElement).click())
+      await expect.poll(() => titles(page)).toEqual(['Con tapa', 'Sin tapa'])
+      expect(await page.evaluate(() => scrollY)).toBe(0)
+      const covers = page.locator('.songs > li .cover')
+      await expect.poll(() => covers.first().evaluate((c) => c instanceof HTMLImageElement && c.naturalWidth)).toBe(9)
+      await covers.last().scrollIntoViewIfNeeded()
+      await expect.poll(() => covers.last().evaluate((c) => c.tagName)).toBe('svg')
+    } finally {
+      await context.close()
+      theirs.closeAllConnections()
+      theirs.close()
+    }
+  })
+
+  it('leaves room for every song in the sheet that adds them', async () => {
+    const context = await app.browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' })
+    const page = await context.newPage()
+    const songs = Array.from({ length: 14 }, (_, i) => ({ id: `${i}`, title: `Tema ${i}`, artists: ['Los Tests'], url: '/no.mp3' }))
+    await page.route('**/sampler/songs.json', (route) =>
+      route.fulfill({ json: { name: 'Prueba', blurb: '', credit: { text: '', url: '', licence: '' }, songs } }),
+    )
+    await page.goto(app.url)
+    await page.getByRole('button', { name: 'Probar con Prueba' }).click()
+    await expect.poll(async () => (await titles(page)).length).toBe(14)
+    await page.getByRole('button', { name: 'Sumar', exact: true }).click()
+    await expect.poll(() => page.locator('.tune').count()).toBe(14)
+    // Each part of the sheet starts where the one above has ended.
+    const parts = await page.locator('.sheet-body > *').evaluateAll((all) =>
+      all.map((part) => {
+        const inside = [part, ...part.querySelectorAll('*')].map((e) => e.getBoundingClientRect())
+        return { top: part.getBoundingClientRect().top, bottom: Math.max(...inside.map((r) => r.bottom)) }
+      }),
+    )
+    expect(parts.length).toBeGreaterThan(2)
+    for (let i = 1; i < parts.length; i++) expect(parts[i].top).toBeGreaterThanOrEqual(parts[i - 1].bottom)
+    await context.close()
+  })
+
+  it('fits the narrowest phone, however long the names are', async () => {
+    const [who, what] = ['Supercalifragilisticoespialidosos y su Orquesta', 'Comunicación fallida con el planeta Kngor']
+    const longer = files.slice(0, 2).map((file, i) => {
+      const copy = file.replace(/[^/]+$/, `${who} - ${what}, parte ${i + 1}.wav`)
+      copyFileSync(file, copy)
+      return copy
+    })
+    const stage = await Stage.open(app.browser, app.url, { ...devices['iPhone SE'] })
+    const { page } = stage
+    /** What sticks out of the screen, or of the open sheet. */
+    const wide = () =>
+      page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll('dialog[open], dialog[open] .sheet-body')]
+          .filter((e) => e.scrollWidth > e.clientWidth)
+          .map((e) => `${e.className || e.tagName}: ${e.scrollWidth} in ${e.clientWidth}`),
+      )
+    await stage.choose(longer)
+    await planned(page)
+    expect(await wide()).toEqual([])
+    const press = (name: string) => page.getByRole('button', { name, exact: true }).last()
+    const sheets = {
+      'a song': page.locator('.row-song').first(),
+      'a change': page.locator('.joint').first(),
+      saving: press('Guardar el enganchado'),
+      settings: press('Ajustes'),
+      adding: press('Sumar'),
+    }
+    for (const [name, button] of Object.entries(sheets)) {
+      await button.click()
+      await page.locator('dialog[open] .sheet-body').waitFor()
+      expect({ sheet: name, wide: await wide() }).toEqual({ sheet: name, wide: [] })
+      await page.keyboard.press('Escape')
+      await expect.poll(() => page.locator('dialog[open]').count()).toBe(0)
+    }
+    await stage.close()
+  }, 60_000)
 
   it('goes from an empty page to a set changed to taste', async () => {
     const stage = await Stage.open(app.browser, app.url, { ...devices['Pixel 7'] })

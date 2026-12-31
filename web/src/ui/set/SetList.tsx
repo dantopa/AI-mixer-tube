@@ -3,6 +3,7 @@ import type { Booth } from '../../app/booth.ts'
 import type { Tune } from '../../app/library.ts'
 import { SAMPLE_RATE } from '../../core/audio.ts'
 import { Icon } from '../bits/Icon.tsx'
+import { Picture } from '../bits/Picture.tsx'
 import { inksOf, type Ink } from '../inks.ts'
 import { useLibrary } from '../panels/useLibrary.ts'
 import { open } from '../sheets.ts'
@@ -126,13 +127,14 @@ function Row({ booth, song, loose }: { booth: Booth; song: Tune; loose: boolean 
 }
 
 /** The song's cover, or a little piece of its own wave printed in its ink. */
-export function Cover({ song, booth }: { song: Tune; booth: Booth }) {
-  if (song.cover)
-    return <img class="cover" src={song.cover} alt="" loading="lazy" decoding="async" width="48" height="48" crossOrigin="anonymous" />
-  const heights = sketchOf(booth.waveOf(song.id))
+function Cover({ song, booth }: { song: Tune; booth: Booth }) {
+  return <Picture className="cover" src={song.cover} instead={<Sketch wave={booth.waveOf(song.id)} />} />
+}
+
+function Sketch({ wave }: { wave: Uint8Array | null }) {
   return (
     <svg class="cover" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
-      {heights.map((v, i) => (
+      {sketchOf(wave).map((v, i) => (
         <rect key={i} x={7 + i * 5} y={24 - v * 17} width="3.6" height={v * 34} rx="1.8" />
       ))}
     </svg>
