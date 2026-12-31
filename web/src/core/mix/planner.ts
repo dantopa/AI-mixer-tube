@@ -1,7 +1,7 @@
 import type { Analysis } from '../analysis/analyze.ts'
 import { CLASH, clash, intervals, type IntervalVector } from '../analysis/tonality.ts'
 import { OPEN, type Knobs } from '../engine/timeline.ts'
-import { beatTime, levelOf } from './set.ts'
+import { beatAt, beatTime, levelOf } from './set.ts'
 import { MixClock, movesOf, type Style, type Transition } from './transition.ts'
 
 /**
@@ -76,6 +76,7 @@ export function candidates(request: PlanRequest, count = 6): Plan[] {
   const out = side(request.out)
   const inc = side(request.in)
   const [outStep, inStep] = tempoSteps(request.out.grid.bpm, request.in.grid.bpm)
+  if (request.freeFrom > out.a.bars.start[out.bars]) return [fallback(request, outStep, inStep)]
   const firstOut = Math.max(1, barAt(out.a, request.freeFrom))
   const latestIn = Math.min(Math.floor(inc.bars * 0.5), 48 * inStep)
   const drafts: Draft[] = []
@@ -321,10 +322,12 @@ export function tempoGap(a: number, b: number): number {
   return Math.abs(Math.log(a / x / (b / y)))
 }
 
+/** Nothing fits any more: play it to the end, or to right now when the end has passed, and start the next one clean. */
 function fallback(q: PlanRequest, outStep: 1 | 2, inStep: 1 | 2): Plan {
-  const n = q.out.bars.count
+  const last = q.out.bars.beat[Math.max(0, q.out.bars.count - 1)] + q.out.grid.beatsPerBar
+  const outBeat = beatTime(q.out, last) >= q.freeFrom ? last : Math.ceil(beatAt(q.out, q.freeFrom))
   return {
-    transition: { style: 'echo', outBeat: q.out.bars.beat[Math.max(0, n - 1)] + q.out.grid.beatsPerBar, inBeat: q.in.bars.beat[0], beats: 0, swap: 0, outStep, inStep, nudge: 0 },
+    transition: { style: 'echo', outBeat, inBeat: q.in.bars.beat[0], beats: 0, swap: 0, outStep, inStep, nudge: 0 },
     score: -9,
     facts: { tempoChange: q.in.grid.bpm / q.out.grid.bpm - 1, harmonyClash: 0, onPhrase: false, hole: 0, bump: 0, bassless: 0 },
   }

@@ -70,53 +70,56 @@ export function playSong(spec: SongSpec): Song {
   const left = new Float32Array(n)
   const right = new Float32Array(n)
   const r = rng(seed)
-  const add = (time: number, dur: number, pan: number, f: (t: number, i: number) => number) => {
+  // Every distinct sound is computed once and then stamped wherever it is played.
+  const sounds = new Map<string, Float32Array>()
+  const add = (time: number, name: string, dur: number, pan: number, level: number, f: (t: number) => number) => {
+    let sound = sounds.get(name)
+    if (!sound) sounds.set(name, (sound = Float32Array.from({ length: Math.ceil(dur * SR) }, (_, i) => f(i / SR))))
     const s0 = Math.round(time * SR)
-    const s1 = Math.min(n, s0 + Math.ceil(dur * SR))
-    const gl = gain * Math.cos(((pan + 1) * Math.PI) / 4) * Math.SQRT2
-    const gr = gain * Math.sin(((pan + 1) * Math.PI) / 4) * Math.SQRT2
-    for (let s = Math.max(0, s0); s < s1; s++) {
-      const v = f((s - s0) / SR, s - s0)
-      left[s] += v * gl
-      right[s] += v * gr
+    const gl = level * gain * Math.cos(((pan + 1) * Math.PI) / 4) * Math.SQRT2
+    const gr = level * gain * Math.sin(((pan + 1) * Math.PI) / 4) * Math.SQRT2
+    for (let i = Math.max(0, -s0); i < sound.length && s0 + i < n; i++) {
+      left[s0 + i] += sound[i] * gl
+      right[s0 + i] += sound[i] * gr
     }
   }
-  const kick = (t: number, a = 0.8) =>
-    add(t, 0.3, 0, (x) => a * Math.sin(2 * Math.PI * (48 * x + (90 / 38) * (1 - Math.exp(-38 * x)))) * Math.exp(-11 * x) * Math.min(1, x * 1500))
+  const kick = (t: number, a = 0.8) => add(t, 'kick', 0.3, 0, a, (x) => Math.sin(2 * Math.PI * (48 * x + (90 / 38) * (1 - Math.exp(-38 * x)))) * Math.exp(-11 * x) * Math.min(1, x * 1500))
   const noiseHit = (t: number, a: number, decay: number, pan: number, bright: boolean) => {
+    // Four takes of each hit: real ones are never twice the same.
+    const take = Math.floor(r() * 4)
     let p = 0
-    add(t, 5 / decay, pan, (x) => {
+    add(t, `noise ${decay} ${bright} ${take}`, 5 / decay, pan, a, (x) => {
       const w = r() * 2 - 1
       const y = bright ? w - p : w
       p = w
-      return a * y * Math.exp(-decay * x) * Math.min(1, x * 2000)
+      return y * Math.exp(-decay * x) * Math.min(1, x * 2000)
     })
   }
   const freq = (semi: number) => 110 * 2 ** ((root + semi) / 12)
   const bass = (t: number, dur: number, semi: number) => {
     const f = freq(semi) / 2
-    add(t, dur, 0, (x) => {
+    add(t, `bass ${semi} ${dur}`, dur, 0, 0.42, (x) => {
       const env = Math.min(1, x * 200) * Math.exp(-2.5 * x) * Math.min(1, (dur - x) * 100)
       const p = 2 * Math.PI * f * x
-      return 0.42 * env * (Math.sin(p) + 0.35 * Math.sin(2 * p) + 0.15 * Math.sin(3 * p))
+      return env * (Math.sin(p) + 0.35 * Math.sin(2 * p) + 0.15 * Math.sin(3 * p))
     })
   }
   const keys = (t: number, dur: number, semis: number[], a: number) => {
     for (const s of semis) {
       const f = freq(s) * 2
-      add(t, dur, 0.4, (x) => {
+      add(t, `keys ${s} ${dur}`, dur, 0.4, a / semis.length, (x) => {
         const env = Math.min(1, x * 120) * Math.min(1, (dur - x) * 60) * Math.exp(-1.2 * x)
         const p = 2 * Math.PI * f * x
-        return (a / semis.length) * env * (Math.sin(p) + 0.5 * Math.sin(2 * p) + 0.33 * Math.sin(3 * p) + 0.2 * Math.sin(4 * p))
+        return env * (Math.sin(p) + 0.5 * Math.sin(2 * p) + 0.33 * Math.sin(3 * p) + 0.2 * Math.sin(4 * p))
       })
     }
   }
   const voice = (t: number, dur: number, semi: number, a: number) => {
     const f = freq(semi) * 4
-    add(t, dur, -0.2, (x) => {
+    add(t, `voice ${semi} ${dur}`, dur, -0.2, a, (x) => {
       const env = Math.min(1, x * 30) * Math.min(1, (dur - x) * 25)
       const p = 2 * Math.PI * (f * x + 0.35 * Math.sin(2 * Math.PI * 5.5 * x))
-      return a * env * (Math.sin(p) + 0.6 * Math.sin(2 * p) + 0.35 * Math.sin(3 * p) + 0.2 * Math.sin(5 * p))
+      return env * (Math.sin(p) + 0.6 * Math.sin(2 * p) + 0.35 * Math.sin(3 * p) + 0.2 * Math.sin(5 * p))
     })
   }
 

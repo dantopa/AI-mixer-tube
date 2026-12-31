@@ -15,6 +15,8 @@ export const ANALYSIS_VERSION = 1
 /** Everything the DJ knows about a song. Plain data: it is stored as is and crosses threads as is. */
 export interface Analysis {
   version: number
+  /** Only enough to play the song alone (its length and level): the rest is still being worked out. */
+  sketch?: true
   /** Seconds. */
   duration: number
   /** Integrated loudness, LUFS. */
@@ -42,6 +44,26 @@ export class NoBeatError extends Error {
   constructor() {
     super('No steady beat was found in this recording')
     this.name = 'NoBeatError'
+  }
+}
+
+/** What a song can start playing with, in a fraction of a second. */
+export function sketch(pcm: Pcm): Analysis {
+  const duration = pcm.left.length / SAMPLE_RATE
+  const loud = loudness(pcm)
+  const beats = Float64Array.from({ length: Math.max(2, Math.floor(duration * 2)) }, (_, i) => i / 2)
+  return {
+    version: ANALYSIS_VERSION,
+    sketch: true,
+    duration,
+    loudness: loud.integrated,
+    peak: loud.peak,
+    grid: { beats, position: beats.reduce((p, _, i) => ((p[i] = i % 4), p), new Uint8Array(beats.length)), beatsPerBar: 4, bpm: 120, steadiness: 0 },
+    bars: { count: 0, start: new Float64Array(1), beat: new Int32Array(1), low: new Float32Array(0), mid: new Float32Array(0), high: new Float32Array(0), lowStep: new Float32Array(0), highStep: new Float32Array(0), chroma: new Float32Array(0), timbre: new Float32Array(0) },
+    phrases: { position: new Uint8Array(0), change: new Float32Array(0), certainty: 0, blockCertainty: 0 },
+    key: null,
+    hits: new Uint8Array(0),
+    wave: new Uint8Array(0),
   }
 }
 

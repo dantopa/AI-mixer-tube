@@ -31,24 +31,16 @@ const TAPS = halfBand()
 /** Mono sum of a stereo pair at half the rate, zero delay: 44.1 kHz stereo in, the 22.05 kHz mono the analysis runs on out. */
 export function halfRateMono(left: Float32Array, right: Float32Array): Float32Array {
   const n = left.length
-  const out = new Float32Array(Math.ceil(n / 2))
-  const at = (i: number) => (i >= 0 && i < n ? left[i] + right[i] : 0)
   const edge = 2 * HALF_TAPS
+  // Silence on both sides, so that the loop below needs no bounds.
+  const x = new Float32Array(n + 2 * edge + 1)
+  for (let i = 0; i < n; i++) x[edge + i] = 0.5 * (left[i] + right[i])
+  const out = new Float32Array(Math.ceil(n / 2))
   for (let o = 0; o < out.length; o++) {
-    const c = 2 * o
-    let y = 0.5 * at(c)
-    if (c >= edge && c + edge < n) {
-      for (let k = 0; k < HALF_TAPS; k++) {
-        const m = 2 * k + 1
-        y += TAPS[k] * (left[c - m] + right[c - m] + left[c + m] + right[c + m])
-      }
-    } else {
-      for (let k = 0; k < HALF_TAPS; k++) {
-        const m = 2 * k + 1
-        y += TAPS[k] * (at(c - m) + at(c + m))
-      }
-    }
-    out[o] = 0.5 * y
+    const c = edge + 2 * o
+    let y = 0.5 * x[c]
+    for (let k = 0, m = 1; k < HALF_TAPS; k++, m += 2) y += TAPS[k] * (x[c - m] + x[c + m])
+    out[o] = y
   }
   return out
 }

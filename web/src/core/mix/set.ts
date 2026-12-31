@@ -36,6 +36,19 @@ export function beatTime(a: Analysis, i: number): number {
   return b[k] + (i - k) * (b[k + 1] - b[k])
 }
 
+/** The beat of a song's grid (fractional, beyond its ends too) that falls on second [time]. */
+export function beatAt(a: Analysis, time: number): number {
+  const b = a.grid.beats
+  let lo = 0
+  let hi = b.length - 2
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (b[mid] <= time) lo = mid
+    else hi = mid - 1
+  }
+  return lo + (time - b[lo]) / (b[lo + 1] - b[lo])
+}
+
 /**
  * Lays a list of songs and the changes between them on one timeline.
  *
