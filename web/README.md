@@ -8,6 +8,7 @@ npm run dev      # la app, en http://localhost:5173
 npm test         # lo que no necesita navegador
 npm run e2e      # la app de verdad, en Chromium
 npm run build    # chequea los tipos y deja el sitio en dist/
+npm run format   # Prettier
 ```
 
 ## Cómo está hecha
@@ -59,6 +60,8 @@ En un servidor de cuatro núcleos, con 36 temas reales (cumbia, reggaetón, hous
 | Lo que sale del navegador contra el cálculo de referencia     | menos de una diezmilésima de diferencia, enganche incluido      |
 | Escuchar un tema de 4 minutos                                 | unos 12 s con cuatro núcleos, 25 s con uno                      |
 | Grabar 5:46 a WAV                                             | 8 s                                                             |
+| Memoria de la pestaña, vacía / con música y todo escuchado    | 127 MB / 320 MB (en el pico, escuchando, unos 700)              |
+| Nueve minutos de saltos, cambios y retoques al azar, 14 temas | ningún corte                                                    |
 
 ## Publicarla
 
@@ -74,6 +77,10 @@ Se configura al compilar, con variables de entorno. Ninguna es secreta: todo lo 
 | `VITE_SOURCES="local sampler"`                 | Ofrecer solo esas fuentes, si se publica donde no hay salida a internet |
 
 `public/sampler/songs.json` es la lista de temas de prueba. Sin ese archivo, el botón no aparece.
+
+## Cómo se prueba
+
+`test/fixtures/venue.ts` pone la cabina, el DJ y el parlante de verdad a tocar en Node, con un reloj propio: un minuto de música pasa en un segundo o dos, siempre igual. Ahí está escrito como prueba todo lo que alguna vez se rompió. `npm run e2e` repite lo importante en un navegador, y compara muestra por muestra lo que sale del parlante con lo planeado.
 
 ## Qué navegador necesita
 

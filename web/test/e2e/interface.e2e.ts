@@ -82,6 +82,29 @@ describe('the app in the hands of a person', () => {
     await context.close()
   })
 
+  it('does not leave that note over an app that did start', async () => {
+    const context = await app.browser.newContext()
+    const page = await context.newPage()
+    const seen: string[] = []
+    await page.exposeFunction('saw', (text: string) => seen.push(text))
+    await page.addInitScript(() =>
+      addEventListener('DOMContentLoaded', () => {
+        const box = document.getElementById('app')!
+        const { saw } = window as unknown as { saw: (text: string) => void }
+        const picture = document.body.appendChild(new Image())
+        picture.dispatchEvent(new Event('error'))
+        saw(box.innerText)
+        dispatchEvent(new Event('error'))
+        saw(box.innerText)
+      }),
+    )
+    await page.goto(app.url)
+    await expect.poll(() => page.getByRole('heading', { level: 1 }).textContent()).toContain('Tirale temas')
+    expect(seen).toEqual(['', expect.stringContaining('No pude arrancar')])
+    expect(await page.locator('.sorry').count()).toBe(0)
+    await context.close()
+  })
+
   it('goes from an empty page to a set changed to taste', async () => {
     const stage = await Stage.open(app.browser, app.url, { ...devices['Pixel 7'] })
     const { page } = stage

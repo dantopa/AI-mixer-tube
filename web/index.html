@@ -32,7 +32,9 @@
       ;['error', 'unhandledrejection'].forEach(function (what) {
         addEventListener(
           what,
-          function () {
+          function (e) {
+            // A picture that does not come is no reason to say anything.
+            if (e.target && e.target.tagName && e.target.tagName !== 'SCRIPT') return
             var app = document.getElementById('app')
             if (app && !app.firstChild)
               app.innerHTML =

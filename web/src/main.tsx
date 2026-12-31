@@ -13,7 +13,10 @@ async function start(): Promise<void> {
   Object.assign(window, { booth })
   await booth.restore()
   lockScreen(booth, new URL('icon-512.png', document.baseURI).href)
-  render(<App booth={booth} tape={new Tape(booth)} listener={new Listener(booth)} />, document.getElementById('app')!)
+  const app = document.getElementById('app')!
+  // Whatever index.html may have said there, it did start.
+  app.replaceChildren()
+  render(<App booth={booth} tape={new Tape(booth)} listener={new Listener(booth)} />, app)
 }
 
 // If it cannot, index.html says so.
