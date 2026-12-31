@@ -33,7 +33,8 @@ export class Limiter {
     const attack = 1 - Math.exp(-4 / LOOKAHEAD)
     for (let i = 0; i < left.length; i++) {
       const peak = Math.max(Math.abs(left[i]), Math.abs(right[i]))
-      const wanted = peak > CEILING ? CEILING / peak : 1
+      // As it will be read back from the delay line: a rounding apart, a peak would never be seen leaving it.
+      const wanted = peak > CEILING ? Math.fround(CEILING / peak) : 1
       const leaving = need[this.pos]
       const outL = l[this.pos]
       const outR = r[this.pos]

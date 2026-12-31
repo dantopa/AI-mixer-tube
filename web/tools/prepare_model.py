@@ -1,7 +1,7 @@
 """Prepares the beat network for the browser: 10.6 MB and 4749 nodes in, 4.6 MB and about 1100 nodes out, same answers.
 
     pip install onnx onnxruntime
-    python tools/prepare_model.py beat_this_small0.onnx public/models/beats.onnx
+    python tools/prepare_model.py beat_this_small0.onnx models/beats.onnx
 
  1. Fixes the input to the 750 frames (15 s) the app feeds it, so that ONNX Runtime can work out every shape beforehand.
  2. Keeps one copy of the constants that repeat in every layer (the rotary position tables).

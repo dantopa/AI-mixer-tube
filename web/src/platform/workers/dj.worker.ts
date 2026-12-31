@@ -1,4 +1,5 @@
 import { SAMPLE_RATE } from '../../core/audio.ts'
+import { compact } from '../../core/engine/compact.ts'
 import { SetRenderer } from '../../core/engine/renderer.ts'
 import { HOP, type ReadSource } from '../../core/engine/vocoder.ts'
 import { Director } from '../../core/mix/director.ts'
@@ -42,6 +43,9 @@ function handle(m: ToDj): void {
         if (data.take === take) queued = data.queued
         fill()
       }
+      // There may have been jumps before there was a speaker.
+      speaker.postMessage({ type: 'take', take } satisfies ToSpeaker)
+      fill()
       break
     case 'learn':
       director.learn(m.id, m.analysis)
@@ -63,7 +67,7 @@ function handle(m: ToDj): void {
       if (director.mixNow(renderer.position)) replan()
       break
     case 'sound':
-      sounds.set(m.id, stored(m.left, m.right))
+      sounds.set(m.id, compact(m.left, m.right))
       asked.delete(m.id)
       fill()
       break
@@ -141,25 +145,4 @@ function stall(id: string | null): void {
   waiting = id
   page.postMessage({ type: 'waiting', id })
   if (id) lookAhead()
-}
-
-/** 16 bits per sample: a four-minute song takes 40 MB instead of 80. Scaled to its own peak, so nothing is clipped. */
-function stored(left: Float32Array, right: Float32Array): ReadSource {
-  let peak = 1e-6
-  for (const x of [left, right]) for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]))
-  const pack = (x: Float32Array) => {
-    const out = new Int16Array(x.length)
-    for (let i = 0; i < x.length; i++) out[i] = Math.round((x[i] * 32767) / peak)
-    return out
-  }
-  const a = pack(left)
-  const b = pack(right)
-  const scale = peak / 32767
-  return (start, count, l, r) => {
-    for (let i = 0, j = start; i < count; i++, j++) {
-      const inside = j >= 0 && j < a.length
-      l[i] = inside ? a[j] * scale : 0
-      r[i] = inside ? b[j] * scale : 0
-    }
-  }
 }
