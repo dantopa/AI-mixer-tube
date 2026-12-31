@@ -13,10 +13,11 @@ self.addEventListener('install', (event) => {
     caches.open(SHELL).then(async (shell) => {
       for (const file of FILES) {
         if (await shell.match(file, { ignoreVary: true })) continue
-        // Files with their fingerprint in the name never change: the one an older version kept will do.
-        const known = /-[\w-]{8}\.\w+$/.test(file) && (await caches.match(file, { ignoreVary: true }))
-        // The rest come from the server itself: the browser may still hold the page of the version before.
-        await (known ? shell.put(file, known) : shell.add(new Request(file, { cache: 'reload' })))
+        // Files with their fingerprint in the name never change: the one an older version kept will do, and so will the one
+        // the page has just brought. The rest come from the server itself: the browser may still hold the ones of before.
+        const lasting = /-[\w-]{8}\.\w+$/.test(file)
+        const known = lasting && (await caches.match(file, { ignoreVary: true }))
+        await (known ? shell.put(file, known) : shell.add(new Request(file, { cache: lasting ? 'default' : 'reload' })))
       }
     }),
   )
