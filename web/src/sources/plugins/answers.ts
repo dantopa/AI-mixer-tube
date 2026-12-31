@@ -40,7 +40,8 @@ export function readPlayable(value: unknown, hosts: readonly string[]): Playable
     if (!playerId || !ref) throw broken('an external player without a name or a song')
     return { kind: 'external-player', playerId, ref }
   }
-  const mimeType = typeof p.mimeType === 'string' && /^(audio|video|application)\/[\w.+-]+(;[\w\s=".,+-]*)?$/.test(p.mimeType) ? p.mimeType : null
+  const mimeType =
+    typeof p.mimeType === 'string' && /^(audio|video|application)\/[\w.+-]+(;[\w\s=".,+-]*)?$/.test(p.mimeType) ? p.mimeType : null
   if (!mimeType) throw broken('audio without a type')
   if (p.kind === 'blob') {
     // The cage sends the bytes: a Blob born inside it cannot be read out here in every browser.
@@ -51,7 +52,13 @@ export function readPlayable(value: unknown, hosts: readonly string[]): Playable
   if (typeof p.url !== 'string' || !allows(hosts, p.url)) throw broken('audio at an address nobody approved')
   const expiresAt = within(p.expiresAt, 0, Number.MAX_SAFE_INTEGER)
   const sizeBytes = within(p.sizeBytes, 1, 2 ** 40)
-  return { kind: 'audio', url: p.url, mimeType, ...(expiresAt !== undefined && { expiresAt }), ...(sizeBytes !== undefined && { sizeBytes }) }
+  return {
+    kind: 'audio',
+    url: p.url,
+    mimeType,
+    ...(expiresAt !== undefined && { expiresAt }),
+    ...(sizeBytes !== undefined && { sizeBytes }),
+  }
 }
 
 function readTracks(value: unknown, hosts: readonly string[]): SourceTrack[] {
@@ -105,7 +112,8 @@ function words(v: unknown): string | undefined {
 
 const pattern = (v: unknown, shape: RegExp): string | undefined => (typeof v === 'string' && shape.test(v) ? v : undefined)
 
-const within = (v: unknown, least: number, most: number): number | undefined => (typeof v === 'number' && v >= least && v <= most ? v : undefined)
+const within = (v: unknown, least: number, most: number): number | undefined =>
+  typeof v === 'number' && v >= least && v <= most ? v : undefined
 
 function cursor(v: unknown): { next?: string } {
   if (v === undefined || v === null || v === '') return {}
@@ -123,7 +131,8 @@ function cover(v: unknown, hosts: readonly string[]): string | undefined {
 function key(v: unknown): MusicalKey | undefined {
   if (typeof v !== 'object' || v === null) return undefined
   const { tonic, mode } = v as Record<string, unknown>
-  if (!Number.isInteger(tonic) || (tonic as number) < 0 || (tonic as number) > 11 || (mode !== 'major' && mode !== 'minor')) return undefined
+  if (!Number.isInteger(tonic) || (tonic as number) < 0 || (tonic as number) > 11 || (mode !== 'major' && mode !== 'minor'))
+    return undefined
   return { tonic: tonic as number, mode }
 }
 

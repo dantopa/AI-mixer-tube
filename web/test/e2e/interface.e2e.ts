@@ -16,9 +16,42 @@ let files: string[]
 
 beforeAll(async () => {
   files = [
-    wavFile('Los Tests - Uno.wav', playSong({ bpm: 92, seed: 3, arrangement: [['verse', 8], ['chorus', 8], ['outro', 8]] })),
-    wavFile('Los Tests - Dos.wav', playSong({ bpm: 95, seed: 9, root: 5, arrangement: [['intro', 8], ['chorus', 16]] })),
-    wavFile('Los Tests - Tres.wav', playSong({ bpm: 94, seed: 5, root: 7, arrangement: [['verse', 8], ['chorus', 16]] })),
+    wavFile(
+      'Los Tests - Uno.wav',
+      playSong({
+        bpm: 92,
+        seed: 3,
+        arrangement: [
+          ['verse', 8],
+          ['chorus', 8],
+          ['outro', 8],
+        ],
+      }),
+    ),
+    wavFile(
+      'Los Tests - Dos.wav',
+      playSong({
+        bpm: 95,
+        seed: 9,
+        root: 5,
+        arrangement: [
+          ['intro', 8],
+          ['chorus', 16],
+        ],
+      }),
+    ),
+    wavFile(
+      'Los Tests - Tres.wav',
+      playSong({
+        bpm: 94,
+        seed: 5,
+        root: 7,
+        arrangement: [
+          ['verse', 8],
+          ['chorus', 16],
+        ],
+      }),
+    ),
   ]
   app = await serve()
 })
@@ -29,9 +62,26 @@ const change = (page: Page, i = 0) => page.evaluate((i) => JSON.stringify(window
 const at = (page: Page) => page.evaluate(() => window.booth.heard() / 44_100)
 
 /** Every song heard, and the plan made for the order on the page. */
-const planned = (page: Page) => page.waitForFunction(() => window.booth.plan.value?.songs.join() === window.booth.songs.value.map((s) => s.id).join() && window.booth.songs.value.every((s) => window.booth.analysisOf(s.id)), null, { timeout: 45_000 })
+const planned = (page: Page) =>
+  page.waitForFunction(
+    () =>
+      window.booth.songs.value.length > 0 &&
+      window.booth.plan.value?.songs.join() === window.booth.songs.value.map((s) => s.id).join() &&
+      window.booth.songs.value.every((s) => window.booth.analysisOf(s.id)),
+    null,
+    { timeout: 45_000 },
+  )
 
 describe('the app in the hands of a person', () => {
+  it('says so when the browser is too old, instead of staying black', async () => {
+    const context = await app.browser.newContext()
+    const page = await context.newPage()
+    await page.addInitScript(() => delete (window as { Worker?: unknown }).Worker)
+    await page.goto(app.url)
+    await expect.poll(() => page.locator('body').innerText()).toContain('No pude arrancar en este navegador')
+    await context.close()
+  })
+
   it('goes from an empty page to a set changed to taste', async () => {
     const stage = await Stage.open(app.browser, app.url, { ...devices['Pixel 7'] })
     const { page } = stage
@@ -63,9 +113,20 @@ describe('the app in the hands of a person', () => {
     await page.getByRole('button', { name: /^Volver a/ }).click()
     await expect.poll(() => at(page)).toBeLessThan(enters - 6)
 
+    // A sheet that closes itself gives the focus back to the button that opened it.
+    const row = page.locator('.row-song').first()
+    await row.focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Saltar a este tema' }).click()
+    await expect.poll(() => row.evaluate((b) => b === document.activeElement)).toBe(true)
+    await expect.poll(() => at(page)).toBeLessThan(3)
+
     // The order: with the keyboard on the handle, then by dragging it.
     const order = await titles(page)
-    await page.getByRole('button', { name: /^Mover/ }).last().focus()
+    await page
+      .getByRole('button', { name: /^Mover/ })
+      .last()
+      .focus()
     await page.keyboard.press('ArrowUp')
     await expect.poll(() => titles(page)).toEqual([order[0], order[2], order[1]])
     expect(await page.getByRole('checkbox', { name: 'Lo ordena él' }).isChecked()).toBe(false)
@@ -86,6 +147,33 @@ describe('the app in the hands of a person', () => {
     await page.getByRole('button', { name: 'Sacarlo del enganchado' }).click()
     await expect.poll(() => titles(page)).toEqual(order.slice(0, 2))
     expect(await page.evaluate(() => window.booth.dry)).toBe(0)
+    expect(stage.complaints).toEqual([])
+    await stage.close()
+  })
+
+  it('lets go of a song whose turn comes while it is being dragged', async () => {
+    const stage = await Stage.open(app.browser, app.url, { viewport: { width: 900, height: 900 } })
+    const { page } = stage
+    await stage.choose(files)
+    await planned(page)
+    await page.evaluate(() => {
+      window.booth.seek(window.booth.changes.value[0].enters - 8 * 44_100)
+      return window.booth.play()
+    })
+    const grips = page.locator('[data-grip]')
+    await expect.poll(() => grips.count()).toBe(2)
+    const box = (await grips.first().boundingBox())!
+    await page.mouse.move(box.x + 10, box.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 12, box.y + 60, { steps: 4 })
+    const order = await titles(page)
+    // Its turn: the handle goes away from under the finger, which is lifted somewhere else.
+    await expect.poll(() => grips.count(), { timeout: 10_000 }).toBe(1)
+    await page.mouse.move(450, 60, { steps: 3 })
+    await page.mouse.up()
+    await expect.poll(() => page.locator('[data-dragging]').count()).toBe(0)
+    expect(await page.evaluate(() => document.documentElement.classList.contains('dragging'))).toBe(false)
+    expect(await titles(page)).toEqual(order)
     expect(stage.complaints).toEqual([])
     await stage.close()
   })

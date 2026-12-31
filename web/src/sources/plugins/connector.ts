@@ -39,7 +39,13 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
   }
   const running = (): Session => {
     if (session && !session.over) return session
-    return (session = new Session(open, hosts, { code: installed.code, sha256: installed.sha256, settings: granted.settings }, limits, strike))
+    return (session = new Session(
+      open,
+      hosts,
+      { code: installed.code, sha256: installed.sha256, settings: granted.settings },
+      limits,
+      strike,
+    ))
   }
 
   /** One question, start to end: every failure comes out as a `SourceError`, except the caller's own cancellation. */
@@ -96,7 +102,8 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
       } catch (e) {
         if (isAbort(e)) throw e
         // Turned off on the way: the reason is already there.
-        if (status.state === 'ready') become({ state: 'failed', reason: !session || session.over ? WORDS.crashed : inWords(asSourceError(e, id), hosts) })
+        if (status.state === 'ready')
+          become({ state: 'failed', reason: !session || session.over ? WORDS.crashed : inWords(asSourceError(e, id), hosts) })
       }
       return status
     },
@@ -115,7 +122,11 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
     }),
 
     getPlayable: (trackId, { purpose, signal, onProgress }) =>
-      ask({ method: 'getPlayable', args: [trackId], extra: { purpose }, limit: limits.getPlayable, onProgress }, (v) => readPlayable(v, hosts), signal),
+      ask(
+        { method: 'getPlayable', args: [trackId], extra: { purpose }, limit: limits.getPlayable, onProgress },
+        (v) => readPlayable(v, hosts),
+        signal,
+      ),
 
     onStatus(listener) {
       listeners.add(listener)

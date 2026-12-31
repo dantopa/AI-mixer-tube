@@ -118,19 +118,26 @@ export function camelot(k: Key): string {
 
 // Profiles fitted on dance music (Faraldo et al., "Key estimation in electronic dance music", 2016): in minor the flat
 // seventh and the fifth weigh more than in the classical ones, which is also how cumbia is written.
-const MAJOR = [1.0, 0.2875, 0.5020, 0.4048, 0.6050, 0.5614, 0.3205, 0.7966, 0.3159, 0.4506, 0.4202, 0.3889]
+const MAJOR = [1.0, 0.2875, 0.502, 0.4048, 0.605, 0.5614, 0.3205, 0.7966, 0.3159, 0.4506, 0.4202, 0.3889]
 const MINOR = [1.0, 0.3096, 0.4415, 0.5827, 0.3262, 0.4948, 0.2889, 0.7804, 0.4328, 0.2903, 0.5331, 0.3217]
 
 export function findKey(c: Chroma): Key | null {
   const p = profile(c, 0, c.frames * c.hop)
   if (!p) return null
   const scores: { tonic: number; minor: boolean; score: number }[] = []
-  for (const [minor, template] of [[false, MAJOR], [true, MINOR]] as const) {
+  for (const [minor, template] of [
+    [false, MAJOR],
+    [true, MINOR],
+  ] as const) {
     for (let tonic = 0; tonic < 12; tonic++) scores.push({ tonic, minor, score: correlation(p, template, tonic) })
   }
   scores.sort((a, b) => b.score - a.score)
   const [best, next] = scores
-  return { tonic: best.tonic, minor: best.minor, confidence: Math.max(0, Math.min(1, (best.score - next.score) * 6 + Math.max(0, best.score - 0.6))) }
+  return {
+    tonic: best.tonic,
+    minor: best.minor,
+    confidence: Math.max(0, Math.min(1, (best.score - next.score) * 6 + Math.max(0, best.score - 0.6))),
+  }
 }
 
 function correlation(p: Float64Array, template: number[], shift: number): number {

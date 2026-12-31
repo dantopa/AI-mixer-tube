@@ -13,12 +13,39 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <style>
-      html { background: #06060d; }
+      html {
+        background: #06060d;
+      }
+      .sorry {
+        max-width: 30em;
+        margin: 20vh auto;
+        padding: 0 24px;
+        font:
+          18px/1.5 system-ui,
+          sans-serif;
+        color: #fcf4ea;
+        text-align: center;
+      }
     </style>
+    <script>
+      // An old browser stops at the first line it does not understand. Better a word than a black page.
+      ;['error', 'unhandledrejection'].forEach(function (what) {
+        addEventListener(
+          what,
+          function () {
+            var app = document.getElementById('app')
+            if (app && !app.firstChild)
+              app.innerHTML =
+                '<p class="sorry">No pude arrancar en este navegador. Actualizalo, o abrime en Chrome, Safari o Firefox al día.</p>'
+          },
+          true,
+        )
+      })
+    </script>
   </head>
   <body>
     <div id="app"></div>
-    <noscript>Bagracho necesita JavaScript para mezclar.</noscript>
+    <noscript><p class="sorry">Bagracho necesita JavaScript para mezclar.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

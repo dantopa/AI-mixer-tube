@@ -151,4 +151,11 @@ export function wavFile(name: string, song: Song): string {
 export const pull = <T>(stage: Stage, f: () => T): Promise<T> =>
   stage.page
     .evaluate(`JSON.stringify((${f})(), (k, v) => ArrayBuffer.isView(v) ? { type: v.constructor.name, data: Array.from(v) } : v)`)
-    .then((s) => JSON.parse(s as string, (_, v) => (v && typeof v === 'object' && 'type' in v && 'data' in v && typeof v.type === 'string' && v.type.endsWith('Array') ? new (globalThis as never as Record<string, new (d: number[]) => unknown>)[v.type](v.data) : v)) as T)
+    .then(
+      (s) =>
+        JSON.parse(s as string, (_, v) =>
+          v && typeof v === 'object' && 'type' in v && 'data' in v && typeof v.type === 'string' && v.type.endsWith('Array')
+            ? new (globalThis as never as Record<string, new (d: number[]) => unknown>)[v.type](v.data)
+            : v,
+        ) as T,
+    )

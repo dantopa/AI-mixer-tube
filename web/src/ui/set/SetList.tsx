@@ -37,7 +37,11 @@ export function SetList({ booth }: { booth: Booth }) {
           {length > 0 && plan!.songs.length > 1 && <>, {clock(length)}</>}
         </p>
         <label class="switch">
-          <input type="checkbox" checked={booth.autoOrder.value} onChange={(e) => (e.currentTarget.checked ? booth.arrange() : (booth.autoOrder.value = false))} />
+          <input
+            type="checkbox"
+            checked={booth.autoOrder.value}
+            onChange={(e) => (e.currentTarget.checked ? booth.arrange() : (booth.autoOrder.value = false))}
+          />
           <span>Lo ordena él</span>
         </label>
       </header>
@@ -56,8 +60,23 @@ export function SetList({ booth }: { booth: Booth }) {
           const at = plan?.songs.indexOf(song.id) ?? -1
           const before = at > 0 ? songs.find((s) => s.id === plan!.songs[at - 1]) : undefined
           return (
-            <li key={song.id} data-id={song.id} data-loose={i >= settled ? '' : undefined} class={song.id === leading ? 'playing' : at >= 0 && at < leadingIndex ? 'played' : undefined} style={{ '--ink': inks.get(song.id)!.main, '--ink-deep': inks.get(song.id)!.deep }}>
-              {before && <Joint booth={booth} index={at - 1} from={before} to={song} inks={[inks.get(before.id)!, inks.get(song.id)!]} now={mixing && leadingIndex === at - 1} />}
+            <li
+              key={song.id}
+              data-id={song.id}
+              data-loose={i >= settled ? '' : undefined}
+              class={song.id === leading ? 'playing' : at >= 0 && at < leadingIndex ? 'played' : undefined}
+              style={{ '--ink': inks.get(song.id)!.main, '--ink-deep': inks.get(song.id)!.deep }}
+            >
+              {before && (
+                <Joint
+                  booth={booth}
+                  index={at - 1}
+                  from={before}
+                  to={song}
+                  inks={[inks.get(before.id)!, inks.get(song.id)!]}
+                  now={mixing && leadingIndex === at - 1}
+                />
+              )}
               <Row booth={booth} song={song} loose={i >= settled} />
             </li>
           )
@@ -108,7 +127,8 @@ function Row({ booth, song, loose }: { booth: Booth; song: Tune; loose: boolean 
 
 /** The song's cover, or a little piece of its own wave printed in its ink. */
 export function Cover({ song, booth }: { song: Tune; booth: Booth }) {
-  if (song.cover) return <img class="cover" src={song.cover} alt="" loading="lazy" decoding="async" width="48" height="48" crossOrigin="anonymous" />
+  if (song.cover)
+    return <img class="cover" src={song.cover} alt="" loading="lazy" decoding="async" width="48" height="48" crossOrigin="anonymous" />
   const heights = sketchOf(booth.waveOf(song.id))
   return (
     <svg class="cover" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
@@ -135,13 +155,32 @@ function sketchOf(wave: Uint8Array | null): number[] {
   return level.map((v) => 0.26 + 0.74 * ((v - low) / (high - low || 1)))
 }
 
-function Joint({ booth, index, from, to, inks, now }: { booth: Booth; index: number; from: Tune; to: Tune; inks: [Ink, Ink]; now: boolean }) {
+function Joint({
+  booth,
+  index,
+  from,
+  to,
+  inks,
+  now,
+}: {
+  booth: Booth
+  index: number
+  from: Tune
+  to: Tune
+  inks: [Ink, Ink]
+  now: boolean
+}) {
   const t = booth.plan.value!.transitions[index]
   const change = booth.changes.value[index]
-  const mine = booth.wishFor(from.id, to.id)
+  const mine = booth.isMine(index)
   const when = change.enters / SAMPLE_RATE
   return (
-    <button type="button" class={now ? 'joint now' : 'joint'} onClick={() => open({ kind: 'joint', from: from.id, to: to.id })} aria-haspopup="dialog">
+    <button
+      type="button"
+      class={now ? 'joint now' : 'joint'}
+      onClick={() => open({ kind: 'joint', from: from.id, to: to.id })}
+      aria-haspopup="dialog"
+    >
       <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
         <g fill="none" stroke-width="4.5" stroke-linecap="round">
           <path d="M28 50V21a6.5 6.5 0 0 0-13 0v5" stroke={inks[1].main} />
@@ -153,7 +192,7 @@ function Joint({ booth, index, from, to, inks, now }: { booth: Booth; index: num
           Enganche de {from.title} a {to.title}:
         </span>
         <strong>{STYLE_NAMES[t.style]}</strong>
-        {t.beats > 0 && <span>{bars(t.beats / 4)}</span>}
+        {t.beats > 0 && <span>{bars(t.beats / t.perBar)}</span>}
         {mine && <span class="mine">a tu gusto</span>}
       </span>
       <span class="joint-when">{clock(when)}</span>

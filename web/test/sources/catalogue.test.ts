@@ -33,7 +33,10 @@ describe('the catalogue', () => {
   })
 
   it('never puts a remix with its original, whichever comes first', async () => {
-    for (const order of [['Muchacha triste', 'Muchacha triste (Raztha Remix)'], ['Muchacha triste (Raztha Remix)', 'Muchacha triste']]) {
+    for (const order of [
+      ['Muchacha triste', 'Muchacha triste (Raztha Remix)'],
+      ['Muchacha triste (Raztha Remix)', 'Muchacha triste'],
+    ]) {
       const a = new Fake('a', { songs: order.map((t) => song(t)) })
       const { library } = await world([a])
       const tunes = await library.pick('a')
@@ -70,7 +73,13 @@ describe('the catalogue', () => {
     // Seeing the song again does not bring the source's opinion back to the top, nor pile up copies of it.
     c.add('a', { ...link.track, bpm: 191 })
     expect(c.bestMeasure(link.recordingId, 'bpm')).toMatchObject({ value: 95 })
-    expect(c.measuresOf(link.recordingId).filter((m) => m.kind === 'bpm').map((m) => m.value).sort()).toEqual([191, 95])
+    expect(
+      c
+        .measuresOf(link.recordingId)
+        .filter((m) => m.kind === 'bpm')
+        .map((m) => m.value)
+        .sort(),
+    ).toEqual([191, 95])
   })
 
   it('searches by any words, whole or begun, with or without accents', async () => {
@@ -93,7 +102,12 @@ describe('the catalogue', () => {
 
 describe('what a person corrects', () => {
   const setUp = async () => {
-    const a = new Fake('a', { songs: [song('Muchacha triste', 'Los Fantasmas del Caribe'), song('Muchacha triste', 'Los Fantasmas del Caribe', { durationSec: 207 })] })
+    const a = new Fake('a', {
+      songs: [
+        song('Muchacha triste', 'Los Fantasmas del Caribe'),
+        song('Muchacha triste', 'Los Fantasmas del Caribe', { durationSec: 207 }),
+      ],
+    })
     const w = await world([a])
     w.library.scan('a', true)
     await settle()
@@ -147,7 +161,12 @@ describe('what a person corrects', () => {
     const { library, again } = await setUp()
     const [doubt] = library.doubts()
     library.same(doubt, doubt.maybe[0].id)
-    for (const l of [library, await again()]) expect(l.tune(doubt.tune.id)).toMatchObject({ id: doubt.tune.id, title: 'Muchacha triste', offers: [{ source: 'a', available: true }] })
+    for (const l of [library, await again()])
+      expect(l.tune(doubt.tune.id)).toMatchObject({
+        id: doubt.tune.id,
+        title: 'Muchacha triste',
+        offers: [{ source: 'a', available: true }],
+      })
   })
 })
 
@@ -189,7 +208,9 @@ describe('seeing a song again', () => {
 
   it('is quick: a library of 3000 songs with common words is matched twice in a moment', async () => {
     const words = ['cumbia', 'amor', 'noche', 'la', 'del', 'rio', 'triste', 'baila', 'negra', 'sol', 'corazon', 'fiesta']
-    const songs = Array.from({ length: 3000 }, (_, i) => song(`${words[i % 12]} ${words[(i * 7) % 11]} ${words[(i * 5) % 9]} ${i}`, `Banda ${i % 300}`, { album: `Disco ${i % 300}` }))
+    const songs = Array.from({ length: 3000 }, (_, i) =>
+      song(`${words[i % 12]} ${words[(i * 7) % 11]} ${words[(i * 5) % 9]} ${i}`, `Banda ${i % 300}`, { album: `Disco ${i % 300}` }),
+    )
     const c = await Catalogue.open(new MemoryStore())
     const t0 = performance.now()
     for (const s of songs) c.add('a', s)

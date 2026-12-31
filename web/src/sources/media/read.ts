@@ -1,4 +1,14 @@
-import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output, type MetadataTags, type Source } from 'mediabunny'
+import {
+  ALL_FORMATS,
+  BlobSource,
+  BufferTarget,
+  Conversion,
+  Input,
+  Mp4OutputFormat,
+  Output,
+  type MetadataTags,
+  type Source,
+} from 'mediabunny'
 import type { SourceTrack } from '../contract.ts'
 import { parseKey } from '../mapping/keys.ts'
 import { cannotDecode, codecName, NOT_MUSIC, PERHAPS, PROTECTED, signatureOf, SILENT_VIDEO, titleFrom, type CanPlay } from './formats.ts'
@@ -25,7 +35,8 @@ export async function readFrom(source: Source, name: string, canPlay: CanPlay, h
   try {
     if (!(await input.canRead())) {
       const format = signatureOf(await head())
-      if (format && canPlay(PERHAPS[format] ?? '')) return { song: { track: { title: titleFrom(name), artists: [] }, mimeType: PERHAPS[format], video: false } }
+      if (format && canPlay(PERHAPS[format] ?? ''))
+        return { song: { track: { title: titleFrom(name), artists: [] }, mimeType: PERHAPS[format], video: false } }
       return { why: format ? cannotDecode(format) : NOT_MUSIC }
     }
     const audio = await input.getPrimaryAudioTrack()
@@ -36,7 +47,8 @@ export async function readFrom(source: Source, name: string, canPlay: CanPlay, h
     if (fourCc === 'drms' || fourCc === 'enca') return { why: PROTECTED }
     const codec = await audio.getCodec()
     const mimeType = video ? `audio/mp4; codecs="${await audio.getCodecParameterString()}"` : await input.getMimeType()
-    if (!canPlay(codec === null && fourCc === 'alac' ? 'audio/mp4; codecs="alac"' : codec === null ? '' : mimeType)) return { why: cannotDecode(codecName(codec, fourCc, format)) }
+    if (!canPlay(codec === null && fourCc === 'alac' ? 'audio/mp4; codecs="alac"' : codec === null ? '' : mimeType))
+      return { why: cannotDecode(codecName(codec, fourCc, format)) }
     const tags = await input.getMetadataTags()
     return {
       song: {
@@ -82,7 +94,8 @@ function describe(tags: MetadataTags, fileName: string): Pick<SourceTrack, 'titl
     for (const [key, value] of Object.entries(raw)) if (names.includes(key.toLowerCase())) return one(value)
     // ID3 keeps whatever has no field of its own in one that holds many.
     const own = raw.TXXX
-    if (own && typeof own === 'object') for (const [key, value] of Object.entries(own)) if (names.includes(key.toLowerCase())) return one(value)
+    if (own && typeof own === 'object')
+      for (const [key, value] of Object.entries(own)) if (names.includes(key.toLowerCase())) return one(value)
     return undefined
   }
   const several = (raw.ARTIST ?? raw.artist) as unknown
@@ -115,7 +128,8 @@ function recordingId(frame: unknown): string | undefined {
 
 const withMbid = (id?: string) => (id && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? { mbid: id.toLowerCase() } : {})
 
-const one = (v: unknown): string | undefined => (typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : undefined)
+const one = (v: unknown): string | undefined =>
+  typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : undefined
 
 function pictureOf(tags: MetadataTags): Blob | undefined {
   const picture = tags.images?.find((i) => i.kind === 'coverFront') ?? tags.images?.[0]

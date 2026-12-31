@@ -1,5 +1,16 @@
 import { registerMp3Encoder } from '@mediabunny/mp3-encoder'
-import { AudioSample, AudioSampleSource, BufferTarget, canEncodeAudio, Mp3OutputFormat, Output, QUALITY_HIGH, StreamTarget, WavOutputFormat, type StreamTargetChunk } from 'mediabunny'
+import {
+  AudioSample,
+  AudioSampleSource,
+  BufferTarget,
+  canEncodeAudio,
+  Mp3OutputFormat,
+  Output,
+  QUALITY_HIGH,
+  StreamTarget,
+  WavOutputFormat,
+  type StreamTargetChunk,
+} from 'mediabunny'
 import { SAMPLE_RATE } from '../../core/audio.ts'
 import { compact } from '../../core/engine/compact.ts'
 import { SetRenderer } from '../../core/engine/renderer.ts'
@@ -37,7 +48,10 @@ async function record({ songs, transitions, format, title, notes }: Extract<ToTa
   const { timeline } = compileSet(songs, transitions)
   const renderer = new SetRenderer(timeline, (id) => sounds.get(id) ?? null)
   const { target, finish } = await place(format)
-  const output = new Output({ format: format === 'mp3' ? new Mp3OutputFormat() : new WavOutputFormat({ large: timeline.length > 2 ** 28 }), target })
+  const output = new Output({
+    format: format === 'mp3' ? new Mp3OutputFormat() : new WavOutputFormat({ large: timeline.length > 2 ** 28 }),
+    target,
+  })
   if (format === 'mp3' && !(await canEncodeAudio('mp3'))) registerMp3Encoder()
   const source = new AudioSampleSource(format === 'mp3' ? { codec: 'mp3', quality: QUALITY_HIGH } : { codec: 'pcm-s16' })
   output.addAudioTrack(source)
@@ -50,7 +64,13 @@ async function record({ songs, transitions, format, title, notes }: Extract<ToTa
     for (const id of sounds.keys()) if (!soon.includes(id)) sounds.delete(id)
     const data = new Float32Array(2 * BLOCK)
     for (let i = 0; i < BLOCK; i += HOP) renderer.render(data.subarray(i, i + HOP), data.subarray(BLOCK + i, BLOCK + i + HOP))
-    const sample = new AudioSample({ data, format: 'f32-planar', numberOfChannels: 2, sampleRate: SAMPLE_RATE, timestamp: done / SAMPLE_RATE })
+    const sample = new AudioSample({
+      data,
+      format: 'f32-planar',
+      numberOfChannels: 2,
+      sampleRate: SAMPLE_RATE,
+      timestamp: done / SAMPLE_RATE,
+    })
     await source.add(sample)
     sample.close()
     page.postMessage({ type: 'progress', share: Math.min(1, (done + BLOCK) / timeline.length) })
@@ -81,7 +101,10 @@ async function place(format: TapeFormat): Promise<{ target: StreamTarget | Buffe
     const handle = await folder.getFileHandle(name, { create: true })
     // Only workers have it, and the page's types do not know about it.
     const disk = await (handle as unknown as { createSyncAccessHandle(): Promise<DiskFile> }).createSyncAccessHandle()
-    const target = new StreamTarget(new WritableStream<StreamTargetChunk>({ write: ({ data, position }) => void disk.write(data, { at: position }) }), { chunked: true, chunkSize: 2 ** 20 })
+    const target = new StreamTarget(
+      new WritableStream<StreamTargetChunk>({ write: ({ data, position }) => void disk.write(data, { at: position }) }),
+      { chunked: true, chunkSize: 2 ** 20 },
+    )
     return {
       target,
       finish: async (type) => {

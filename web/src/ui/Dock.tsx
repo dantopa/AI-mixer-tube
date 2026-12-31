@@ -25,12 +25,26 @@ export function Dock({ booth }: { booth: Booth }) {
     <footer class="dock">
       <Ribbon booth={booth} />
       <div class="dock-row">
-        <button type="button" class="play" onClick={() => void (playing ? booth.pause() : booth.play())} aria-label={playing ? 'Pausa' : 'Play'} aria-keyshortcuts="Space">
+        <button
+          type="button"
+          class="play"
+          onClick={() => void (playing ? booth.pause() : booth.play())}
+          aria-label={playing ? 'Pausa' : 'Play'}
+          aria-keyshortcuts="Space"
+        >
           <Icon name={playing ? 'pause' : 'play'} size={32} />
         </button>
         <div class="dock-text">
           <strong>{song ? plainTitle(song.title) : ''}</strong>
-          <span>{now.mixing !== null && next ? `Enganchando con ${plainTitle(next.title)}` : next && now.nextIn !== null ? `${clock(now.nextIn)} para ${plainTitle(next.title)}` : plan ? clock(booth.heard() / SAMPLE_RATE) : ''}</span>
+          <span>
+            {now.mixing !== null && next
+              ? `Enganchando con ${plainTitle(next.title)}`
+              : next && now.nextIn !== null
+                ? `${clock(now.nextIn)} para ${plainTitle(next.title)}`
+                : plan
+                  ? clock(booth.heard() / SAMPLE_RATE)
+                  : ''}
+          </span>
         </div>
         {booth.cameFrom.value !== null ? (
           <button type="button" class="hook-now back" onClick={() => booth.goBack()}>
@@ -77,7 +91,13 @@ function Ribbon({ booth }: { booth: Booth }) {
         {plan.spans.map((s, i) => {
           const n = plan.spans[i + 1]
           const end = n ? `${x(n.alone)},0 ${x(n.enters)},20` : `1000,0 1000,20`
-          return <polygon key={plan.songs[i]} points={`${x(s.enters)},20 ${x(s.alone)},0 ${end}`} fill={inks.get(plan.songs[i])?.main ?? '#39485e'} />
+          return (
+            <polygon
+              key={plan.songs[i]}
+              points={`${x(s.enters)},20 ${x(s.alone)},0 ${end}`}
+              fill={inks.get(plan.songs[i])?.main ?? '#39485e'}
+            />
+          )
         })}
       </svg>
       <img src={face} alt="" width="44" height="36" />

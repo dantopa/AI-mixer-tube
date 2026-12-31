@@ -46,7 +46,13 @@ export async function inspectPlugin(address: string): Promise<PluginOffer> {
     hosts: manifest.hosts,
     wantsToMix: can.canMix,
     can: [...(can.search ? [WORDS.search] : []), ...(can.libraryScan ? [WORDS.scan] : [])],
-    settings: manifest.settings.map(({ key, label, secret, required, placeholder }) => ({ key, label, secret, required, ...(placeholder && { placeholder }) })),
+    settings: manifest.settings.map(({ key, label, secret, required, placeholder }) => ({
+      key,
+      label,
+      secret,
+      required,
+      ...(placeholder && { placeholder }),
+    })),
   }
 }
 
@@ -103,7 +109,12 @@ function completed(address: string): string {
 async function read(address: string, most: number, otherwise: string): Promise<{ text: string; url: string }> {
   let response: Response
   try {
-    response = await fetch(address, { credentials: 'omit', cache: 'no-cache', referrerPolicy: 'no-referrer', signal: withTimeout(TIME) })
+    response = await fetch(address, {
+      credentials: 'omit',
+      cache: 'no-cache',
+      referrerPolicy: 'no-referrer',
+      signal: withTimeout(TIME),
+    })
   } catch (e) {
     throw new PluginRefused(`${otherwise} ${WORDS.unreachable}`, { cause: e })
   }

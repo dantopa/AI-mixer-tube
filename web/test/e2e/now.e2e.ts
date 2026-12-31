@@ -21,8 +21,32 @@ describe('hooking the next song now', () => {
     const stage = await Stage.open(app.browser, app.url)
     const { page } = stage
     await stage.choose([
-      wavFile('Uno.wav', playSong({ bpm: 120, seed: 3, style: 'house', arrangement: [['verse', 16], ['chorus', 16], ['outro', 8]] })),
-      wavFile('Dos.wav', playSong({ bpm: 122, seed: 9, style: 'house', root: 5, arrangement: [['intro', 8], ['chorus', 16]] })),
+      wavFile(
+        'Uno.wav',
+        playSong({
+          bpm: 120,
+          seed: 3,
+          style: 'house',
+          arrangement: [
+            ['verse', 16],
+            ['chorus', 16],
+            ['outro', 8],
+          ],
+        }),
+      ),
+      wavFile(
+        'Dos.wav',
+        playSong({
+          bpm: 122,
+          seed: 9,
+          style: 'house',
+          root: 5,
+          arrangement: [
+            ['intro', 8],
+            ['chorus', 16],
+          ],
+        }),
+      ),
     ])
     await page.getByRole('button', { name: 'Play', exact: true }).click()
     const now = page.getByRole('button', { name: 'Enganchá ya' })

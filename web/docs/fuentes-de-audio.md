@@ -19,15 +19,15 @@ Un catálogo único, y conectores que dicen quién tiene cada tema. Construido e
 
 Son las recomendaciones del diseño. Cualquiera se puede cambiar.
 
-| Tema | Qué quedó | Por qué |
-|---|---|---|
-| Permiso de Drive | `drive.file` y el selector de Google | La app ve solo los temas que elegís. `drive.readonly` exige una verificación que Google reserva para otros usos |
-| Audius sin permiso | No se mezcla nunca lo marcado "All rights reserved" ni lo que prohíbe derivadas | El autor ya contestó. Son 261 de 465 temas en una muestra |
-| Spotify y TIDAL | Afuera. El contrato los soporta | Según leo sus términos, no dejan juntar su música con la de otro servicio, ni para escuchar |
-| Backend | Cloudflare, solo para MusicBrainz | Da una cola única y memoria en el plan gratis. La app anda igual sin él |
-| Huella de audio | Apagada, con el lugar hecho | Desde 2027, AcoustID pide una clave de cada usuario |
-| Safari y Firefox | Copian tus archivos adentro de la app | No dejan recordar un archivo entre visitas. Chrome y Edge sí |
-| Plugins que mezclan | Sí, si lo permitís al instalar | Los derechos corren por cuenta de quien lo instala |
+| Tema                | Qué quedó                                                                       | Por qué                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Permiso de Drive    | `drive.file` y el selector de Google                                            | La app ve solo los temas que elegís. `drive.readonly` exige una verificación que Google reserva para otros usos |
+| Audius sin permiso  | No se mezcla nunca lo marcado "All rights reserved" ni lo que prohíbe derivadas | El autor ya contestó. Son 261 de 465 temas en una muestra                                                       |
+| Spotify y TIDAL     | Afuera. El contrato los soporta                                                 | Según leo sus términos, no dejan juntar su música con la de otro servicio, ni para escuchar                     |
+| Backend             | Cloudflare, solo para MusicBrainz                                               | Da una cola única y memoria en el plan gratis. La app anda igual sin él                                         |
+| Huella de audio     | Apagada, con el lugar hecho                                                     | Desde 2027, AcoustID pide una clave de cada usuario                                                             |
+| Safari y Firefox    | Copian tus archivos adentro de la app                                           | No dejan recordar un archivo entre visitas. Chrome y Edge sí                                                    |
+| Plugins que mezclan | Sí, si lo permitís al instalar                                                  | Los derechos corren por cuenta de quien lo instala                                                              |
 
 ## 3. Cómo está hecho
 
@@ -38,17 +38,17 @@ fuente ─ conector ─ mapeo ─ catálogo ─ resolución ─┬─ puerta ─
 
 La app habla con una sola interfaz, [`src/app/library.ts`](../src/app/library.ts), y no conoce ninguna fuente. La lista de cuáles existen está en un solo lugar, [`src/sources/index.ts`](../src/sources/index.ts).
 
-| Carpeta de `src/sources` | Qué hace |
-|---|---|
-| `contract.ts`, `errors.ts` | Lo que tiene que cumplir un conector, y cómo falla |
-| `mapping/` | Qué grabación es cada tema: versiones, nombres, códigos |
-| `catalogue/` | El catálogo, los escaneos y las tapas |
-| `resolve/` | De dónde se toca cada tema, y la puerta al deck |
-| `connectors/` | Una carpeta por fuente. Todo lo propio de cada una vive ahí |
-| `media/` | Lee etiquetas y saca el audio de un video |
-| `storage/` | La base, los archivos guardados y lo que se guarda por un rato |
-| `metadata/` | Pide los nombres oficiales, de fondo |
-| `plugins/` | La jaula donde corren los plugins |
+| Carpeta de `src/sources`   | Qué hace                                                       |
+| -------------------------- | -------------------------------------------------------------- |
+| `contract.ts`, `errors.ts` | Lo que tiene que cumplir un conector, y cómo falla             |
+| `mapping/`                 | Qué grabación es cada tema: versiones, nombres, códigos        |
+| `catalogue/`               | El catálogo, los escaneos y las tapas                          |
+| `resolve/`                 | De dónde se toca cada tema, y la puerta al deck                |
+| `connectors/`              | Una carpeta por fuente. Todo lo propio de cada una vive ahí    |
+| `media/`                   | Lee etiquetas y saca el audio de un video                      |
+| `storage/`                 | La base, los archivos guardados y lo que se guarda por un rato |
+| `metadata/`                | Pide los nombres oficiales, de fondo                           |
+| `plugins/`                 | La jaula donde corren los plugins                              |
 
 **Qué guarda el catálogo.** Artistas, álbumes y grabaciones, con id propio y MBID opcional. Cada tema de una fuente queda atado a una grabación, con el método y la confianza. BPM y tonalidad van aparte, con su origen: lo que mide la app le gana a lo que dice la fuente.
 
@@ -60,28 +60,28 @@ La app habla con una sola interfaz, [`src/app/library.ts`](../src/app/library.ts
 
 Completo y comentado en [`contract.ts`](../src/sources/contract.ts). Los cambios sobre tu borrador:
 
-| Cambio | Por qué |
-|---|---|
-| `canCache` pasa a ser `keep: 'nothing' \| 'session' \| 'forever'` | Audius deja guardar [solo mientras dura la sesión](https://audius.co/documents/ApiTerms.pdf) |
-| `canMix` es un pedido | Si fuera un permiso, un plugin se lo daría solo. Lo concede la app |
-| `pick` y `take` | Elegir en el selector de la fuente, y recibir archivos arrastrados. Devuelven también lo que no entró y por qué |
-| `mixBlock`, `versionNote` y `credit` en cada tema | Un tema puntual puede no ser mezclable, ser un remix sin que el título lo diga, o pedir que se nombre al autor |
-| `getPlayable` recibe el propósito y avisa el avance | El deck necesita el tema entero. Drive lo baja él mismo, porque su token no sale del conector |
-| `holds` | "Este lo puedo dar ya, aunque no haya conexión" |
-| Estados `expired` y `needs-setup`, errores `timeout` y `broken` | "Tocá para renovar" y "falta una clave" no son "desconectado" |
-| `search`, `scan` y `pick` opcionales, búsqueda por páginas | Lo que una fuente no tiene, no existe |
+| Cambio                                                            | Por qué                                                                                                         |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `canCache` pasa a ser `keep: 'nothing' \| 'session' \| 'forever'` | Audius deja guardar [solo mientras dura la sesión](https://audius.co/documents/ApiTerms.pdf)                    |
+| `canMix` es un pedido                                             | Si fuera un permiso, un plugin se lo daría solo. Lo concede la app                                              |
+| `pick` y `take`                                                   | Elegir en el selector de la fuente, y recibir archivos arrastrados. Devuelven también lo que no entró y por qué |
+| `mixBlock`, `versionNote` y `credit` en cada tema                 | Un tema puntual puede no ser mezclable, ser un remix sin que el título lo diga, o pedir que se nombre al autor  |
+| `getPlayable` recibe el propósito y avisa el avance               | El deck necesita el tema entero. Drive lo baja él mismo, porque su token no sale del conector                   |
+| `holds`                                                           | "Este lo puedo dar ya, aunque no haya conexión"                                                                 |
+| Estados `expired` y `needs-setup`, errores `timeout` y `broken`   | "Tocá para renovar" y "falta una clave" no son "desconectado"                                                   |
+| `search`, `scan` y `pick` opcionales, búsqueda por páginas        | Lo que una fuente no tiene, no existe                                                                           |
 
 ## 5. El mapeo
 
 El título se parte en canción y versión, en castellano y en inglés: remix, en vivo, radio edit, extended, instrumental, a cappella, acústico, rebajado o acelerado, demo y cover. **Dos títulos son la misma grabación solo si coinciden las dos mitades.**
 
-| Método | Confianza |
-|---|---|
-| Corrección manual | Gana siempre |
-| MBID en las etiquetas | 0,99 |
-| ISRC | 0,97 |
-| Huella de audio (apagada) | 0,95 × el puntaje de AcoustID |
-| Artista, título y duración | Hasta 0,95 |
+| Método                     | Confianza                     |
+| -------------------------- | ----------------------------- |
+| Corrección manual          | Gana siempre                  |
+| MBID en las etiquetas      | 0,99                          |
+| ISRC                       | 0,97                          |
+| Huella de audio (apagada)  | 0,95 × el puntaje de AcoustID |
+| Artista, título y duración | Hasta 0,95                    |
 
 Desde 0,85 se asigna. Entre 0,60 y 0,85 queda sin confirmar, con hasta cinco sugerencias. Por debajo se crea una entidad local. Con más de 10 segundos de diferencia es otra grabación. Si el ISRC apunta al original y el título dice remix, no le cree a ninguno y pregunta.
 
@@ -100,12 +100,12 @@ Los umbrales son propuestos: falta probarlos con tu biblioteca.
 
 ## 7. Las fuentes
 
-| | Este aparato | Google Drive | Audius |
-|---|---|---|---|
-| Buscar | En el catálogo | En el catálogo | Sí |
-| Elegir | Diálogo del sistema o arrastrar | Selector de Google | No hace falta |
-| Mezclar | Sí | Sí | Con permiso, y según la licencia |
-| Guardar | El archivo original o una copia | En el disco | Mientras la página está abierta |
+|         | Este aparato                    | Google Drive       | Audius                           |
+| ------- | ------------------------------- | ------------------ | -------------------------------- |
+| Buscar  | En el catálogo                  | En el catálogo     | Sí                               |
+| Elegir  | Diálogo del sistema o arrastrar | Selector de Google | No hace falta                    |
+| Mezclar | Sí                              | Sí                 | Con permiso, y según la licencia |
+| Guardar | El archivo original o una copia | En el disco        | Mientras la página está abierta  |
 
 **Este aparato.** MP3, WAV, FLAC, M4A, Ogg y el audio de MP4, según lo que entienda el navegador. Si no lo entiende, lo dice por su nombre: "este navegador no entiende WMA". Las etiquetas dan título, artista, álbum, tapa, ISRC, MBID, BPM y tonalidad. En Chrome, al volver otro día, el navegador pide permiso de nuevo: un toque alcanza para todos.
 
@@ -119,15 +119,15 @@ Los umbrales son propuestos: falta probarlos con tu biblioteca.
 
 ## 8. Criterios de aceptación
 
-| Criterio | Prueba |
-|---|---|
-| Tema sin fuentes, no disponible | `catalogue.test.ts` |
-| Canción > álbum > artista > general | `resolve.test.ts` (las 64 combinaciones) y `playback.test.ts` |
-| Cae la primera, suena la siguiente y avisa | `playback.test.ts` |
-| Un remix no se mapea al original | `match.test.ts`, `versions.test.ts`, `catalogue.test.ts` |
-| La corrección manual sobrevive | `catalogue.test.ts`: re-escaneo, datos cambiados y reinicio |
-| `canMix: false` no llega al deck | `deckGate.test.ts`: diez caminos, incluidos los tipos |
-| Plugin colgado o con dominio no declarado | `plugins.test.ts` y `plugins.e2e.ts` |
+| Criterio                                   | Prueba                                                                          |
+| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| Tema sin fuentes, no disponible            | `catalogue.test.ts`                                                             |
+| Canción > álbum > artista > general        | `resolve.test.ts` (las 64 combinaciones) y `playback.test.ts`                   |
+| Cae la primera, suena la siguiente y avisa | `playback.test.ts`                                                              |
+| Un remix no se mapea al original           | `match.test.ts`, `versions.test.ts`, `catalogue.test.ts`                        |
+| La corrección manual sobrevive             | `catalogue.test.ts`: re-escaneo, datos cambiados y reinicio                     |
+| `canMix: false` no llega al deck           | `deckGate.test.ts`: diez caminos, incluidos los tipos                           |
+| Plugin colgado o con dominio no declarado  | `plugins.test.ts` y `plugins.e2e.ts`                                            |
 | Un conector nuevo no toca el core ni la UI | `newConnector.test.ts`, que además busca fuentes nombradas fuera de su conector |
 
 Además están los escaneos que se retoman, la búsqueda progresiva, cada conector, y que el token de Google no aparezca en ningún lado: ni guardado, ni en la consola, ni en una dirección.

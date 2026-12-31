@@ -97,7 +97,11 @@ describe('the person’s own files, in a real browser', () => {
       await window.library.settled()
       return { tunes, refused, before }
     })
-    expect(added.tunes.map((t) => [t.title, t.version, t.artist])).toEqual([['Bombón asesino', 'En vivo', 'Los Palmeras'], ['Clip', undefined, ''], ['bare', undefined, '']])
+    expect(added.tunes.map((t) => [t.title, t.version, t.artist])).toEqual([
+      ['Bombón asesino', 'En vivo', 'Los Palmeras'],
+      ['Clip', undefined, ''],
+      ['bare', undefined, ''],
+    ])
     expect(added.refused).toEqual([{ name: 'old.wma', why: 'este navegador no entiende WMA. Pasalo a MP3 y lo agarro' }])
     for (const b of added.before) expect(b.seconds).toBeGreaterThan(0.4)
 
@@ -112,7 +116,12 @@ describe('the person’s own files, in a real browser', () => {
         while (!window.library.tune(ids[0])?.cover) await new Promise<void>((r) => window.library.onChange(r))
         cover.src = window.library.tune(ids[0])!.cover!
         await cover.decode()
-        return { recent: window.library.recent(10).length, chosenFor: window.library.tune(ids[0])!.offers[0].chosenFor, cover: cover.naturalWidth, after: await Promise.all(ids.map((id, i) => window.play(id, audios[i]))) }
+        return {
+          recent: window.library.recent(10).length,
+          chosenFor: window.library.tune(ids[0])!.offers[0].chosenFor,
+          cover: cover.naturalWidth,
+          after: await Promise.all(ids.map((id, i) => window.play(id, audios[i]))),
+        }
       },
       { ids: added.tunes.map((t) => t.id), audios: added.before.map((b) => b.audio) },
     )
@@ -139,7 +148,14 @@ describe('the person’s own files, in a real browser', () => {
     }, bytes)
     await page.reload()
     await page.waitForFunction(() => window.library)
-    const found = await page.evaluate(async (id) => ({ ...(await window.play(id)), state: window.library.sources()[0].state, detail: window.library.sources()[0].detail }), id)
+    const found = await page.evaluate(
+      async (id) => ({
+        ...(await window.play(id)),
+        state: window.library.sources()[0].state,
+        detail: window.library.sources()[0].detail,
+      }),
+      id,
+    )
     expect(found).toMatchObject({ source: 'local', state: 'ready' })
     expect(found.detail).toBeUndefined()
     await context.close()
@@ -178,7 +194,9 @@ async function dressUpAsGoogle(context: BrowserContext): Promise<{ asked: string
     ),
   )
   // The real one also answers whoever opened it. From an isolated page there would be nobody there.
-  await context.route('https://accounts.google.com/login', (r) => r.fulfill(html(`<button onclick="opener.postMessage('${TOKEN}', '*'); close()">Permitir</button>`)))
+  await context.route('https://accounts.google.com/login', (r) =>
+    r.fulfill(html(`<button onclick="opener.postMessage('${TOKEN}', '*'); close()">Permitir</button>`)),
+  )
   await context.route('https://apis.google.com/js/api.js', (r) =>
     r.fulfill(
       script(`window.gapi = { load: (_, o) => {
@@ -198,7 +216,11 @@ async function dressUpAsGoogle(context: BrowserContext): Promise<{ asked: string
   )
   await context.route('https://docs.google.com/picker?**', (r) => {
     asked.push(new URL(r.request().url()).search)
-    return r.fulfill(html(`<script>parent.postMessage([{ id: 'file-1', name: 'x.mp3', mimeType: 'audio/mpeg', sizeBytes: '3738' }, { id: 'file-2', name: 'viejo.wma', mimeType: 'audio/x-ms-wma' }], '*')</script>`))
+    return r.fulfill(
+      html(
+        `<script>parent.postMessage([{ id: 'file-1', name: 'x.mp3', mimeType: 'audio/mpeg', sizeBytes: '3738' }, { id: 'file-2', name: 'viejo.wma', mimeType: 'audio/x-ms-wma' }], '*')</script>`,
+      ),
+    )
   })
   await context.route('https://www.googleapis.com/drive/v3/files/**', (r) => {
     const { pathname, search } = new URL(r.request().url())
@@ -209,7 +231,12 @@ async function dressUpAsGoogle(context: BrowserContext): Promise<{ asked: string
     const range = /^bytes=(\d+)-(\d*)$/.exec(r.request().headers().range ?? '')
     if (!range) return r.fulfill({ body: all, contentType: 'audio/mpeg', headers: cors })
     const [from, to] = [Number(range[1]), Math.min(all.length - 1, Number(range[2] || all.length - 1))]
-    return r.fulfill({ status: 206, body: all.subarray(from, to + 1), contentType: 'audio/mpeg', headers: { ...cors, 'content-range': `bytes ${from}-${to}/${all.length}`, 'accept-ranges': 'bytes' } })
+    return r.fulfill({
+      status: 206,
+      body: all.subarray(from, to + 1),
+      contentType: 'audio/mpeg',
+      headers: { ...cors, 'content-range': `bytes ${from}-${to}/${all.length}`, 'accept-ranges': 'bytes' },
+    })
   })
   return { asked }
 }
@@ -221,7 +248,10 @@ describe('Google Drive, from an isolated page', () => {
     const { page, complaints } = await lab(context)
     const logs: string[] = []
     context.on('console', (m) => logs.push(m.text()))
-    expect(await page.evaluate(() => [crossOriginIsolated, window.library.sources().find((s) => s.id === 'drive')!.state])).toEqual([true, 'disconnected'])
+    expect(await page.evaluate(() => [crossOriginIsolated, window.library.sources().find((s) => s.id === 'drive')!.state])).toEqual([
+      true,
+      'disconnected',
+    ])
 
     const [bridge] = await Promise.all([context.waitForEvent('page'), page.click('#drive')])
     const button = bridge.getByRole('button', { name: 'Abrir mi Drive' })
@@ -247,8 +277,15 @@ describe('Google Drive, from an isolated page', () => {
     const kept = await page.evaluate(async () => {
       const out: unknown[] = [{ ...localStorage }, { ...sessionStorage }, document.cookie]
       for (const { name } of await indexedDB.databases()) {
-        const db = await new Promise<IDBDatabase>((r) => (indexedDB.open(name!).onsuccess = (e) => r((e.target as IDBOpenDBRequest).result)))
-        for (const s of db.objectStoreNames) out.push(name, s, await new Promise((r) => (db.transaction(s).objectStore(s).getAll().onsuccess = (e) => r((e.target as IDBRequest).result))))
+        const db = await new Promise<IDBDatabase>(
+          (r) => (indexedDB.open(name!).onsuccess = (e) => r((e.target as IDBOpenDBRequest).result)),
+        )
+        for (const s of db.objectStoreNames)
+          out.push(
+            name,
+            s,
+            await new Promise((r) => (db.transaction(s).objectStore(s).getAll().onsuccess = (e) => r((e.target as IDBRequest).result))),
+          )
       }
       return JSON.stringify(out)
     })
@@ -265,7 +302,9 @@ describe('Google Drive, from an isolated page', () => {
     const [bridge] = await Promise.all([context.waitForEvent('page'), page.click('#drive')])
     await bridge.getByRole('button', { name: 'Abrir mi Drive' }).waitFor()
     await bridge.close({ runBeforeUnload: true })
-    expect(await page.evaluate(async () => [await window.lastPick, window.library.sources().find((s) => s.id === 'drive')!.state])).toEqual([[], 'disconnected'])
+    expect(await page.evaluate(async () => [await window.lastPick, window.library.sources().find((s) => s.id === 'drive')!.state])).toEqual(
+      [[], 'disconnected'],
+    )
     await context.close()
   })
 })
@@ -276,7 +315,10 @@ describe('a source of the person’s own, from its address to the deck', () => {
     const context = await browser.newContext()
     try {
       const { page, complaints } = await lab(context)
-      const plugin = { address: `${url}plugins/subsonic/plugin.json`, settings: { server: server.url + '/musica', user: USER, password: PASSWORD } }
+      const plugin = {
+        address: `${url}plugins/subsonic/plugin.json`,
+        settings: { server: server.url + '/musica', user: USER, password: PASSWORD },
+      }
       const first = await page.evaluate(async ({ address, settings }) => {
         const { library } = window
         const offer = await library.inspectPlugin(address)
@@ -287,7 +329,14 @@ describe('a source of the person’s own, from its address to the deck', () => {
         const songs = library.recent(50)
         const played = await window.play(songs[0].id)
         await library.settled()
-        return { offer, it, scan: library.sources().find((s) => s.id === it.id)!.scan, songs: songs.length, id: songs[0].id, played }
+        return {
+          offer,
+          it,
+          scan: library.sources().find((s) => s.id === it.id)!.scan,
+          songs: songs.length,
+          id: songs[0].id,
+          played,
+        }
       }, plugin)
       expect(first.offer).toMatchObject({ id: 'subsonic', wantsToMix: true })
       expect(first.it).toMatchObject({ name: 'Servidor Subsonic', state: 'ready', mixes: true, scans: true })
@@ -303,11 +352,26 @@ describe('a source of the person’s own, from its address to the deck', () => {
           await library.removePlugin(it.id)
           const alone = library.tune(id)!
           const why = await library.openForDeck(id, { neighbours: [], signal: new AbortController().signal }).catch((e: Error) => e.message)
-          return { mixes: it.mixes, played, sources: library.sources().filter((s) => s.plugin).length, title: alone.title, offers: alone.offers, why, songs: library.recent(50).length }
+          return {
+            mixes: it.mixes,
+            played,
+            sources: library.sources().filter((s) => s.plugin).length,
+            title: alone.title,
+            offers: alone.offers,
+            why,
+            songs: library.recent(50).length,
+          }
         },
         { id: first.id, audio: first.played.audio },
       )
-      expect(second).toMatchObject({ mixes: true, played: { audio: first.played.audio }, sources: 0, offers: [], songs: 12, why: expect.stringContaining('sin fuentes') })
+      expect(second).toMatchObject({
+        mixes: true,
+        played: { audio: first.played.audio },
+        sources: 0,
+        offers: [],
+        songs: 12,
+        why: expect.stringContaining('sin fuentes'),
+      })
       // The password goes to the plugin and to its server; never to the page's log or to the addresses the app shows.
       expect(server.asked.some((u) => u.href.includes(encodeURIComponent(PASSWORD)))).toBe(false)
       expect(complaints).toEqual([])
@@ -331,10 +395,15 @@ describe('a source of the person’s own, from its address to the deck', () => {
           const heard = await library.openToListen(ids[0], new AbortController().signal)
           const audio = new Audio(heard.url)
           await new Promise((ok, no) => ((audio.onloadedmetadata = ok), (audio.onerror = no)))
-          const deck = await library.openForDeck(ids[0], { neighbours: [], signal: new AbortController().signal }).catch((e: Error) => e.message)
+          const deck = await library
+            .openForDeck(ids[0], { neighbours: [], signal: new AbortController().signal })
+            .catch((e: Error) => e.message)
           return { offer: library.tune(ids[0])!.offers[0], seconds: audio.duration, deck }
         },
-        { address: `${url}plugins/subsonic/plugin.json`, settings: { server: server.url + '/musica', user: USER, password: PASSWORD } },
+        {
+          address: `${url}plugins/subsonic/plugin.json`,
+          settings: { server: server.url + '/musica', user: USER, password: PASSWORD },
+        },
       )
       expect(result.offer).toMatchObject({ available: true, mixable: false })
       expect(result.seconds).toBeGreaterThan(0.4)

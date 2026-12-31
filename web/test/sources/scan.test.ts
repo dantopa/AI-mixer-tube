@@ -74,7 +74,11 @@ describe('reading a whole library in the background', () => {
     registry.add(a)
     const scanner = await Scanner.open(catalogue, registry, store, { wait: 1 })
     registry.onChange = () => scanner.resume()
-    const answers = [new SourceError('offline', 'x'), new SourceError('rate-limited', 'x', { retryAfterMs: 2 }), new SourceError('unauthorised', 'x')]
+    const answers = [
+      new SourceError('offline', 'x'),
+      new SourceError('rate-limited', 'x', { retryAfterMs: 2 }),
+      new SourceError('unauthorised', 'x'),
+    ]
     a.scanning = async () => {
       const e = answers.shift()
       if (e) throw e

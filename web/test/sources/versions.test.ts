@@ -35,7 +35,11 @@ describe('reading the version out of a title', () => {
 
   it('takes the guests out of the title', () => {
     expect(parseTitle('Alza la mano (con Damas Gratis)')).toMatchObject({ song: 'Alza la mano', guests: ['Damas Gratis'] })
-    expect(parseTitle('XQ Me Clavo ft. Nutria (CUMBIA REMIX)')).toMatchObject({ song: 'XQ Me Clavo', guests: ['Nutria'], version: { traits: ['remix'], by: 'cumbia' } })
+    expect(parseTitle('XQ Me Clavo ft. Nutria (CUMBIA REMIX)')).toMatchObject({
+      song: 'XQ Me Clavo',
+      guests: ['Nutria'],
+      version: { traits: ['remix'], by: 'cumbia' },
+    })
   })
 
   it("reads MusicBrainz's side note as part of the title", () => {
@@ -48,7 +52,15 @@ describe('reading the version out of a title', () => {
 describe('is it the same version?', () => {
   const v = (t: string) => parseTitle(t).version
   it('never takes a remix, a live, a radio edit or an extended for the original, nor for one another', () => {
-    const titles = ['Song', 'Song (Raztha Remix)', 'Song (En vivo)', 'Song (Radio Edit)', 'Song (Extended Mix)', 'Song (Instrumental)', 'Song (rebajada)']
+    const titles = [
+      'Song',
+      'Song (Raztha Remix)',
+      'Song (En vivo)',
+      'Song (Radio Edit)',
+      'Song (Extended Mix)',
+      'Song (Instrumental)',
+      'Song (rebajada)',
+    ]
     for (const a of titles) for (const b of titles) if (a !== b) expect(`${a} / ${b}: ${sameVersion(v(a), v(b))}`).toBe(`${a} / ${b}: no`)
   })
   it('tells two remixes of the same song apart, and does not guess when one is anonymous', () => {

@@ -4,13 +4,13 @@ Hace una sola cosa: preguntarle a [MusicBrainz](https://musicbrainz.org) el nomb
 
 Existe porque MusicBrainz acepta un pedido por segundo y pide saber quién llama. Acá hay una sola cola para toda la gente que use la app, y cada respuesta se guarda (90 días; 14 si no encontró nada). No anota quién buscó qué.
 
-| Archivo | Qué es |
-|---|---|
-| `api.ts` | Lo que se puede pedir y lo que contesta |
-| `handler.ts` | El backend: recibe un `Request` y devuelve un `Response`. No sabe en qué hosting está |
-| `musicbrainz.ts` | Cómo se le pregunta a MusicBrainz y cómo se lee su respuesta. Solo datos centrales, que son de dominio público (CC0) |
-| `queue.ts`, `cache.ts` | La cola y la memoria |
-| `worker.ts`, `wrangler.jsonc`, `_headers` | Lo que hace falta para Cloudflare |
+| Archivo                                   | Qué es                                                                                                               |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `api.ts`                                  | Lo que se puede pedir y lo que contesta                                                                              |
+| `handler.ts`                              | El backend: recibe un `Request` y devuelve un `Response`. No sabe en qué hosting está                                |
+| `musicbrainz.ts`                          | Cómo se le pregunta a MusicBrainz y cómo se lee su respuesta. Solo datos centrales, que son de dominio público (CC0) |
+| `queue.ts`, `cache.ts`                    | La cola y la memoria                                                                                                 |
+| `worker.ts`, `wrangler.jsonc`, `_headers` | Lo que hace falta para Cloudflare                                                                                    |
 
 ## Ponerlo en línea
 

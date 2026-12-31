@@ -1,4 +1,13 @@
-import { CONTRACT_VERSION, type Capabilities, type ConnectionStatus, type Playable, type SearchPage, type SourceConnector, type SourceTrack, type TrackQuery } from '../../contract.ts'
+import {
+  CONTRACT_VERSION,
+  type Capabilities,
+  type ConnectionStatus,
+  type Playable,
+  type SearchPage,
+  type SourceConnector,
+  type SourceTrack,
+  type TrackQuery,
+} from '../../contract.ts'
 import { httpError, SourceError } from '../../errors.ts'
 import { parseKey } from '../../mapping/keys.ts'
 
@@ -112,7 +121,11 @@ function describe(t: AudiusTrack): SourceTrack {
     mimeType: 'audio/mpeg',
     playable: !locked && t.is_streamable !== false && t.is_available !== false && !t.allowed_api_keys?.length,
     ...(locked ? { mixBlock: 'gated' } : forbidsMixing(licence) ? { mixBlock: 'licence' } : {}),
-    credit: { text: `${t.title}, de ${t.user.name}, en Audius`, ...(t.permalink && { url: SITE + t.permalink }), ...(licence && { licence }) },
+    credit: {
+      text: `${t.title}, de ${t.user.name}, en Audius`,
+      ...(t.permalink && { url: SITE + t.permalink }),
+      ...(licence && { licence }),
+    },
   }
 }
 

@@ -31,7 +31,11 @@ const PATIENCE = 15_000
  * among all of them, and remembers the answers. A standard handler (Request in, Response out), with nothing of any hosting
  * in it. It does not write down who asked for what.
  */
-export function createHandler(config: Config, cache: Cache, { fetch: ask = fetch, clock = realClock }: { fetch?: typeof fetch; clock?: Clock } = {}): (request: Request) => Promise<Response> {
+export function createHandler(
+  config: Config,
+  cache: Cache,
+  { fetch: ask = fetch, clock = realClock }: { fetch?: typeof fetch; clock?: Clock } = {},
+): (request: Request) => Promise<Response> {
   const queue = new Queue(1000 / config.rate, MOST_WAITING, clock)
   /** Questions being asked right now: whoever asks the same waits for the same answer. */
   const asking = new Map<string, Promise<string>>()

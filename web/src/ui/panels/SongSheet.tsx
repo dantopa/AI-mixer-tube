@@ -1,4 +1,4 @@
-import type { Booth } from '../../app/booth.ts'
+import { worthRetrying, type Booth } from '../../app/booth.ts'
 import type { Library, Scope, Tune } from '../../app/library.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
@@ -55,7 +55,7 @@ export function SongSheet({ booth, id }: { booth: Booth; id: string }) {
         <button type="button" disabled={!booth.plan.value?.songs.includes(id)} onClick={act(() => booth.jumpTo(id))}>
           <Icon name="jump" /> Saltar a este tema
         </button>
-        {h?.state === 'failed' && (h.why === 'refused' || h.why === 'error') && (
+        {h?.state === 'failed' && worthRetrying(h.why) && (
           <button type="button" onClick={act(() => booth.retry(id))}>
             <Icon name="again" /> Probar de nuevo
           </button>
@@ -93,7 +93,14 @@ function From({ library, tune }: { library: Library; tune: Tune }) {
           <li key={o.source}>
             <span>
               <strong>{o.name}</strong>
-              <small>{o.why ?? (chosen === o ? `La elegiste para ${SCOPES.find(([s]) => s === o.chosenFor)![1]}` : i === 0 ? 'La que se usa' : 'De repuesto')}</small>
+              <small>
+                {o.why ??
+                  (chosen === o
+                    ? `La elegiste para ${SCOPES.find(([s]) => s === o.chosenFor)![1]}`
+                    : i === 0
+                      ? 'La que se usa'
+                      : 'De repuesto')}
+              </small>
             </span>
             {several && o.available && chosen !== o && (
               <span class="from-for">

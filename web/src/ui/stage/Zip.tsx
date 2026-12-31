@@ -15,7 +15,17 @@ const AROUND = 5
  * The whole change at once, one song on each bank: bright where it sounds, a shadow where the music is but the mixer does
  * not let it through. Either song can be slid under the other; it snaps to bars.
  */
-export function Zip({ booth, index, inks, onSlide }: { booth: Booth; index: number; inks: [Ink, Ink]; onSlide: (song: 0 | 1, bars: number) => void }) {
+export function Zip({
+  booth,
+  index,
+  inks,
+  onSlide,
+}: {
+  booth: Booth
+  index: number
+  inks: [Ink, Ink]
+  onSlide: (song: 0 | 1, bars: number) => void
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const slide = useRef<{ song: 0 | 1; x: number; by: number; pointer: number } | null>(null)
   const latest = useRef({ index, inks, onSlide })
@@ -35,7 +45,7 @@ export function Zip({ booth, index, inks, onSlide }: { booth: Booth; index: numb
       const clock = set?.clocks[index]
       if (!set || !t || !clock || w === 0) return null
       const { enters, alone } = set.spans[index + 1]
-      const bar = 4 * clock.beatFrames(0)
+      const bar = t.perBar * clock.beatFrames(0)
       const from = enters - AROUND * bar
       const to = Math.max(alone, enters) + AROUND * bar
       const perFrame = w / (to - from)
@@ -52,11 +62,19 @@ export function Zip({ booth, index, inks, onSlide }: { booth: Booth; index: numb
         const x = (f: number) => (f - from) * perFrame
         for (const k of [0, 1] as const) {
           const clip = set.timeline.clips[latest.current.index + k]
-          const analysis = booth.analysisOf(clip.track)
+          const analysis = booth.playsWith(clip.track)
           const wave = booth.waveOf(clip.track)
           if (!analysis || !wave) continue
           const by = slide.current?.song === k ? slide.current.by : 0
-          const brush = { from: from - by / perFrame, to: to - by / perFrame, x: (f: number) => x(f) + by, perSecond: perFrame * SAMPLE_RATE, middle, half, bank: () => k }
+          const brush = {
+            from: from - by / perFrame,
+            to: to - by / perFrame,
+            x: (f: number) => x(f) + by,
+            perSecond: perFrame * SAMPLE_RATE,
+            middle,
+            half,
+            bank: () => k,
+          }
           g.globalAlpha = 0.24
           paintSong(g, wholeSong(clip, brush.from, brush.to), analysis, wave, latest.current.inks[k], { ...brush, dry: true })
           g.globalAlpha = 1
@@ -133,10 +151,17 @@ export function Zip({ booth, index, inks, onSlide }: { booth: Booth; index: numb
 }
 
 /** Ticks on the bars the two songs share, stronger at the ends of the mix. */
-function bars(g: CanvasRenderingContext2D, t: Transition, frame: (beat: number) => number, x: (f: number) => number, middle: number, w: number): void {
+function bars(
+  g: CanvasRenderingContext2D,
+  t: Transition,
+  frame: (beat: number) => number,
+  x: (f: number) => number,
+  middle: number,
+  w: number,
+): void {
   g.fillStyle = CREAM
   g.beginPath()
-  for (let b = -4 * AROUND; b <= t.beats + 4 * AROUND; b += 4) {
+  for (let b = -t.perBar * AROUND; b <= t.beats + t.perBar * AROUND; b += t.perBar) {
     const px = x(frame(b))
     if (px < 0 || px > w) continue
     const r = b === 0 || b === t.beats ? 3.4 : 1.7

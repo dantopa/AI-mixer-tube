@@ -80,7 +80,12 @@ export class Scanner {
 
   private canScan(id: SourceId): boolean {
     const r = this.registry.get(id)
-    return r?.connector.scan !== undefined && r.connector.capabilities.libraryScan && this.registry.isOn(id) && r.connector.status().state === 'ready'
+    return (
+      r?.connector.scan !== undefined &&
+      r.connector.capabilities.libraryScan &&
+      this.registry.isOn(id) &&
+      r.connector.status().state === 'ready'
+    )
   }
 
   private async run(id: SourceId, signal: AbortSignal): Promise<void> {

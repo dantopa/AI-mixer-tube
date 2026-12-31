@@ -1,4 +1,13 @@
-import { CONTRACT_VERSION, type Capabilities, type ConnectionStatus, type Handover, type Playable, type PlayableRequest, type SourceConnector, type SourceTrack } from '../../contract.ts'
+import {
+  CONTRACT_VERSION,
+  type Capabilities,
+  type ConnectionStatus,
+  type Handover,
+  type Playable,
+  type PlayableRequest,
+  type SourceConnector,
+  type SourceTrack,
+} from '../../contract.ts'
 import { SourceError } from '../../errors.ts'
 import { browserCanPlay, titleFrom, type CanPlay } from '../../media/formats.ts'
 import type { Reading } from '../../media/read.ts'
@@ -79,7 +88,8 @@ export class Drive implements SourceConnector {
     this.had = false
     this.tell()
     // In the body, not in the address. It answers nothing that matters, and if it fails the permission dies within the hour.
-    if (token) await this.fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token }) }).catch(() => {})
+    if (token)
+      await this.fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token }) }).catch(() => {})
   }
 
   onStatus(listener: (s: ConnectionStatus) => void): () => void {
@@ -94,7 +104,14 @@ export class Drive implements SourceConnector {
     const refused: Handover['refused'] = []
     const tracks = await pool(crossing?.files ?? [], 4, async (file): Promise<SourceTrack | null> => {
       const id = idOf(file)
-      const bare: SourceTrack = { id, title: titleFrom(file.name), artists: [], sizeBytes: file.sizeBytes, mimeType: file.mimeType, playable: true }
+      const bare: SourceTrack = {
+        id,
+        title: titleFrom(file.name),
+        artists: [],
+        sizeBytes: file.sizeBytes,
+        mimeType: file.mimeType,
+        playable: true,
+      }
       // The tags are at the ends of the file: a few small requests instead of all of it. If that fails, the name will do.
       const reading = await this.read(address(id), this.headers(id), file.name, this.canPlay).catch(() => null)
       if (!reading) return bare
@@ -152,6 +169,15 @@ const address = (id: string) => `${FILES}/${encodeURIComponent(id.split('~')[0])
 
 async function readAtDistance(url: string, headers: Record<string, string>, name: string, canPlay: CanPlay): Promise<Reading> {
   const [{ readFrom }, { UrlSource }] = await Promise.all([import('../../media/read.ts'), import('mediabunny')])
-  const source = new UrlSource(url, { requestInit: { headers }, getRetryDelay: (attempts) => (attempts < 2 ? 1 : null), handleUnhandledError: () => {} })
-  return readFrom(source, name, canPlay, async () => new Uint8Array(await (await fetch(url, { headers: { ...headers, Range: 'bytes=0-15' } })).arrayBuffer()))
+  const source = new UrlSource(url, {
+    requestInit: { headers },
+    getRetryDelay: (attempts) => (attempts < 2 ? 1 : null),
+    handleUnhandledError: () => {},
+  })
+  return readFrom(
+    source,
+    name,
+    canPlay,
+    async () => new Uint8Array(await (await fetch(url, { headers: { ...headers, Range: 'bytes=0-15' } })).arrayBuffer()),
+  )
 }

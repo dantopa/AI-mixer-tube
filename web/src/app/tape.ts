@@ -30,7 +30,10 @@ export class Tape {
     const title = `Enganchado Bagracho ${day}`
     this.state.value = { state: 'recording', share: 0 }
     const { signal: stopped } = (this.stop = new AbortController())
-    const worker = (this.worker = new Worker(new URL('../platform/workers/tape.worker.ts', import.meta.url), { type: 'module', name: 'tape' }))
+    const worker = (this.worker = new Worker(new URL('../platform/workers/tape.worker.ts', import.meta.url), {
+      type: 'module',
+      name: 'tape',
+    }))
     const tell = (m: ToTape, transfer: Transferable[] = []) => worker.postMessage(m, transfer)
     worker.onmessage = async ({ data: m }: MessageEvent<FromTape>) => {
       switch (m.type) {
@@ -74,7 +77,9 @@ export class Tape {
       const t = tunes.get(id)
       if (!t) return []
       const { credit } = t
-      return [`${t.artist ? `${t.artist}: ` : ''}${t.title}${credit ? ` (${[credit.text, credit.licence, credit.url].filter(Boolean).join(', ')})` : ''}`]
+      return [
+        `${t.artist ? `${t.artist}: ` : ''}${t.title}${credit ? ` (${[credit.text, credit.licence, credit.url].filter(Boolean).join(', ')})` : ''}`,
+      ]
     })
   }
 }

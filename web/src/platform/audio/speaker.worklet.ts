@@ -16,13 +16,14 @@ const REPORT_EVERY = 64
 class Speaker extends AudioWorkletProcessor {
   private dj: MessagePort | null = null
   private queue: Chunk[] = []
-  private take = 0
+  /** Which take is sounding, and after which of the page's jumps; and the one that is about to. */
+  private now = { take: 0, jump: 0 }
+  private pending: { take: number; jump: number } | null = null
   private offset = 0
   private used: ArrayBuffer[] = []
   private on = false
   /** Loudness of the output, 0..1: moves towards 1 while playing and 0 when it must stop or jump. */
   private level = 0
-  private pendingTake: number | null = null
   private incoming: Chunk[] = []
   private dry = 0
   private wasDry = true
@@ -44,25 +45,31 @@ class Speaker extends AudioWorkletProcessor {
   }
 
   private receive(m: ToSpeaker): void {
-    if (m.type === 'take') {
+    const latest = this.pending ?? this.now
+    if (m.type === 'take' && m.take === latest.take) {
+      // A jump that came to nothing: the music goes on where it was.
+      latest.jump = m.jump
+      this.report(true)
+    } else if (m.type === 'take') {
       // Let what is sounding fade out first, unless nothing is.
-      this.pendingTake = m.take
+      this.pending = { take: m.take, jump: m.jump }
       this.incoming = []
       if (this.level === 0 || this.queue.length === 0) this.switchTake()
-    } else if (m.chunk.take === (this.pendingTake ?? this.take)) {
-      ;(this.pendingTake === null ? this.queue : this.incoming).push(m.chunk)
+    } else if (m.chunk.take === latest.take) {
+      if (this.pending) this.incoming.push(m.chunk)
+      else this.queue.push(m.chunk)
     } else {
       this.recycle(m.chunk)
     }
   }
 
   private switchTake(): void {
-    if (this.pendingTake === null) return
+    if (!this.pending) return
     for (const c of this.queue) this.recycle(c)
     this.queue = this.incoming
     this.incoming = []
-    this.take = this.pendingTake
-    this.pendingTake = null
+    this.now = this.pending
+    this.pending = null
     this.offset = 0
     this.level = 0
     this.stoppedAt = null
@@ -80,19 +87,29 @@ class Speaker extends AudioWorkletProcessor {
   private hand(): void {
     const buffers = this.used
     this.used = []
-    this.dj?.postMessage({ type: 'used', take: this.take, queued: this.queue.length, buffers } satisfies FromSpeaker, buffers)
+    this.dj?.postMessage({ type: 'used', take: this.now.take, queued: this.queue.length, buffers } satisfies FromSpeaker, buffers)
   }
 
   private report(now = false): void {
     if (!now && ++this.sinceReport < REPORT_EVERY) return
     this.sinceReport = 0
     const head = this.queue[0]
-    this.port.postMessage({ type: 'at', frame: head ? head.frame + this.offset : this.stoppedAt, time: currentTime, running: this.on && head !== undefined && this.pendingTake === null, dry: this.dry } satisfies SpeakerNews)
+    const frame = head ? head.frame + this.offset : this.stoppedAt
+    const until = head ? this.queue[this.queue.length - 1].frame + CHUNK : (frame ?? 0)
+    this.port.postMessage({
+      type: 'at',
+      frame,
+      until,
+      jump: this.now.jump,
+      time: currentTime,
+      running: this.on && head !== undefined && !this.pending,
+      dry: this.dry,
+    } satisfies SpeakerNews)
   }
 
   process(_: Float32Array[][], outputs: Float32Array[][]): boolean {
     const [left, right = left] = outputs[0]
-    const jumping = this.pendingTake !== null
+    const jumping = this.pending !== null
     const target = this.on && !jumping ? 1 : 0
     if (this.queue.length === 0 || (target === 0 && this.level === 0)) {
       if (this.on && !this.wasDry && !jumping && this.queue.length === 0) {

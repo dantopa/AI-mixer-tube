@@ -41,7 +41,8 @@ export function signatureOf(head: Uint8Array): string | undefined {
   return SIGNATURES.find(([, offset, bytes]) => at(offset, bytes))?.[0]
 }
 
-export const codecName = (codec: string | null, fourCc: unknown, format: string): string => CODECS[codec ?? String(fourCc)] ?? `${format} con un códec raro`
+export const codecName = (codec: string | null, fourCc: unknown, format: string): string =>
+  CODECS[codec ?? String(fourCc)] ?? `${format} con un códec raro`
 
 export const NOT_MUSIC = 'no es un archivo de música'
 export const SILENT_VIDEO = 'es un video mudo'
@@ -51,6 +52,9 @@ export const cannotDecode = (format: string) => `este navegador no entiende ${fo
 /** "03 - Los_Palmeras - Bombón asesino.mp3" -> "Los Palmeras - Bombón asesino". */
 export function titleFrom(fileName: string): string {
   const bare = fileName.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/_+/g, ' ')
-  const name = bare.replace(/^\s*\d{1,3}\s*[.\-–)]*\s+(?=\S)/, '').replace(/\s+/g, ' ').trim()
+  const name = bare
+    .replace(/^\s*\d{1,3}\s*[.\-–)]*\s+(?=\S)/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
   return name || bare.trim() || fileName
 }

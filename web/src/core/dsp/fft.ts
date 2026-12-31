@@ -60,7 +60,10 @@ export class FFT {
     let half: number
     if (Math.log2(n) % 2 === 1) {
       for (let i = 0; i < n; i += 2) {
-        const ar = re[i], ai = im[i], br = re[i + 1], bi = im[i + 1]
+        const ar = re[i],
+          ai = im[i],
+          br = re[i + 1],
+          bi = im[i + 1]
         re[i] = ar + br
         im[i] = ai + bi
         re[i + 1] = ar - br
@@ -77,7 +80,12 @@ export class FFT {
         const w1 = k * step
         const w2 = 2 * w1
         const w3 = 3 * w1
-        const c1 = cos[w1], s1 = sin[w1], c2 = cos[w2], s2 = sin[w2], c3 = cos[w3], s3 = sin[w3]
+        const c1 = cos[w1],
+          s1 = sin[w1],
+          c2 = cos[w2],
+          s2 = sin[w2],
+          c3 = cos[w3],
+          s3 = sin[w3]
         for (let i0 = k; i0 < n; i0 += span) {
           const i1 = i0 + half
           const i2 = i1 + half
@@ -89,11 +97,16 @@ export class FFT {
           const ci = re[i2] * s1 + im[i2] * c1
           const dr = re[i3] * c3 - im[i3] * s3
           const di = re[i3] * s3 + im[i3] * c3
-          const ar = re[i0], ai = im[i0]
-          const p0r = ar + br, p0i = ai + bi
-          const p1r = ar - br, p1i = ai - bi
-          const p2r = cr + dr, p2i = ci + di
-          const p3r = cr - dr, p3i = ci - di
+          const ar = re[i0],
+            ai = im[i0]
+          const p0r = ar + br,
+            p0i = ai + bi
+          const p1r = ar - br,
+            p1i = ai - bi
+          const p2r = cr + dr,
+            p2i = ci + di
+          const p3r = cr - dr,
+            p3i = ci - di
           re[i0] = p0r + p2r
           im[i0] = p0i + p2i
           re[i1] = p1r + p3i

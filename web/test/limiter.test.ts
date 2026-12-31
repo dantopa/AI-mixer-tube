@@ -23,7 +23,8 @@ describe('the limiter', () => {
       for (const v of y) top = Math.max(top, Math.abs(v))
       expect(top).toBeLessThanOrEqual(0.9701)
       // A second later it is as if nothing had happened.
-      for (let i = y.length - HOP * 3; i < y.length - HOP * 2; i++) expect(Math.abs(y[i] - x[i - Limiter.latency]), `peak ${peak}`).toBeLessThan(2e-3)
+      for (let i = y.length - HOP * 3; i < y.length - HOP * 2; i++)
+        expect(Math.abs(y[i] - x[i - Limiter.latency]), `peak ${peak}`).toBeLessThan(2e-3)
     }
   })
 

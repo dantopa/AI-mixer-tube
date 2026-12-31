@@ -64,14 +64,18 @@ export async function openLibrary(options: LibraryOptions = {}): Promise<Library
     enricher: metadata ? new Enricher(catalogue, new MetadataClient(metadata, doFetch)) : null,
   })
   // A plugin that does not start is not a reason for the app not to.
-  for (const [id, installed] of plugins) await library.launch(installed).catch((e: unknown) => console.warn(`[sources] ${id} did not start: ${String(e)}`))
+  for (const [id, installed] of plugins)
+    await library.launch(installed).catch((e: unknown) => console.warn(`[sources] ${id} did not start: ${String(e)}`))
   return library
 }
 
 /** The person's own things first; what comes from outside, last. */
 async function builtIn(covers: Covers, store: Store, copies: Shelf | null): Promise<SourceConnector[]> {
   const keepCover = (picture: Blob) => covers.add(picture)
-  const [local, samples] = await Promise.all([LocalFiles.open({ store, copies, keepCover }), Samples.open(new URL('sampler/songs.json', document.baseURI).href, fetch)])
+  const [local, samples] = await Promise.all([
+    LocalFiles.open({ store, copies, keepCover }),
+    Samples.open(new URL('sampler/songs.json', document.baseURI).href, fetch),
+  ])
   const all: SourceConnector[] = [local, new Drive({ keys: googleKeys(), keepCover }), ...(samples ? [samples] : []), audius()]
   // A copy of the app published where it cannot reach the network offers only what works there: VITE_SOURCES="local sampler".
   const offered: string[] | undefined = import.meta.env.VITE_SOURCES?.split(' ')

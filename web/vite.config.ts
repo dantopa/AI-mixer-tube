@@ -31,7 +31,8 @@ function examplePlugin(folder: string): Plugin {
     name: 'example-plugin',
     apply: 'build',
     generateBundle() {
-      for (const file of ['plugin.json', 'plugin.js']) this.emitFile({ type: 'asset', fileName: `${folder}/${file}`, source: readFileSync(`${folder}/${file}`, 'utf8') })
+      for (const file of ['plugin.json', 'plugin.js'])
+        this.emitFile({ type: 'asset', fileName: `${folder}/${file}`, source: readFileSync(`${folder}/${file}`, 'utf8') })
     },
   }
 }
@@ -42,7 +43,11 @@ const MODEL_INSIDE = process.env.MODEL_INSIDE === '1'
 export default defineConfig({
   // The build runs from any folder of any site.
   base: './',
-  build: { target: 'es2024', assetsInlineLimit: (file) => MODEL_INSIDE && file.endsWith('.onnx'), rolldownOptions: { input: ['index.html', 'connect.html'] } },
+  build: {
+    target: 'es2024',
+    assetsInlineLimit: (file) => MODEL_INSIDE && file.endsWith('.onnx'),
+    rolldownOptions: { input: ['index.html', 'connect.html'] },
+  },
   plugins: [outsideIsolation('/connect.html'), examplePlugin('plugins/subsonic'), offline()],
   worker: { format: 'es' },
   server: { headers: isolation },

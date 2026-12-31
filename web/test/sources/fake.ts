@@ -1,5 +1,16 @@
 import { openLibrary, type LibraryOptions } from '../../src/sources/index.ts'
-import { CONTRACT_VERSION, type Capabilities, type ConnectionStatus, type Playable, type PlayableRequest, type ScanPage, type SearchPage, type SourceConnector, type SourceTrack, type TrackQuery } from '../../src/sources/contract.ts'
+import {
+  CONTRACT_VERSION,
+  type Capabilities,
+  type ConnectionStatus,
+  type Playable,
+  type PlayableRequest,
+  type ScanPage,
+  type SearchPage,
+  type SourceConnector,
+  type SourceTrack,
+  type TrackQuery,
+} from '../../src/sources/contract.ts'
 import { SourceError } from '../../src/sources/errors.ts'
 import { plain } from '../../src/sources/mapping/names.ts'
 import { MemoryShelf } from '../../src/sources/storage/shelf.ts'
@@ -91,7 +102,14 @@ export class Fake implements SourceConnector {
 export const bytesOf = (source: string, id: string) => new TextEncoder().encode(`${source}/${id}`)
 
 let last = 0
-export const song = (title: string, artist = 'Los Palmeras', over: Partial<SourceTrack> = {}): SourceTrack => ({ id: `t${++last}`, title, artists: artist ? [artist] : [], durationSec: 200, playable: true, ...over })
+export const song = (title: string, artist = 'Los Palmeras', over: Partial<SourceTrack> = {}): SourceTrack => ({
+  id: `t${++last}`,
+  title,
+  artists: artist ? [artist] : [],
+  durationSec: 200,
+  playable: true,
+  ...over,
+})
 
 /** The whole layer over fake sources, with its storage in memory; [again] opens it as another day would. */
 export async function world(connectors: SourceConnector[], options: LibraryOptions & { store?: MemoryStore } = {}) {

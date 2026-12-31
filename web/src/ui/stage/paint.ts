@@ -117,7 +117,13 @@ export function paintCut(g: CanvasRenderingContext2D, x: number, middle: number,
   g.setLineDash([])
 }
 
-export function write(g: CanvasRenderingContext2D, text: string, x: number, y: number, style: { colour: string; size: number; weight: number; condensed?: boolean; align?: CanvasTextAlign; most?: number }): void {
+export function write(
+  g: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  style: { colour: string; size: number; weight: number; condensed?: boolean; align?: CanvasTextAlign; most?: number },
+): void {
   g.font = `${style.weight} ${style.size}px ${FONT}`
   if ('fontStretch' in g) (g as { fontStretch: string }).fontStretch = style.condensed ? 'condensed' : 'normal'
   g.textAlign = style.align ?? 'start'

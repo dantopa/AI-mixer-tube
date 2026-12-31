@@ -16,7 +16,11 @@ const track = (over: Partial<AudiusTrack> = {}): AudiusTrack => ({
   bpm: 150.1,
   musical_key: 'G flat minor',
   release_date: '2022-03-04T02:01:00Z',
-  artwork: { '150x150': 'https://node.example/content/x/150x150.jpg', '480x480': 'https://node.example/content/x/480x480.jpg', mirrors: ['https://other.example'] },
+  artwork: {
+    '150x150': 'https://node.example/content/x/150x150.jpg',
+    '480x480': 'https://node.example/content/x/480x480.jpg',
+    mirrors: ['https://other.example'],
+  },
   album_backlink: null,
   remix_of: { tracks: [] },
   cover_original_song_title: null,
@@ -94,7 +98,11 @@ describe('Audius', () => {
   })
 
   it('gives the address of the song, which needs no secret', async () => {
-    expect(await answering([]).source.getPlayable('a/b')).toEqual({ kind: 'audio', url: 'https://api.audius.co/v1/tracks/a%2Fb/stream', mimeType: 'audio/mpeg' })
+    expect(await answering([]).source.getPlayable('a/b')).toEqual({
+      kind: 'audio',
+      url: 'https://api.audius.co/v1/tracks/a%2Fb/stream',
+      mimeType: 'audio/mpeg',
+    })
   })
 
   it('fails in terms the app understands', async () => {

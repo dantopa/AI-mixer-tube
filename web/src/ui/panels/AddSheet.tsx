@@ -26,9 +26,11 @@ export function AddSheet({ booth, listener }: { booth: Booth; listener: Listener
     }
     const stop = new AbortController()
     const wait = setTimeout(() => {
-      library.search(query, stop.signal, (f) => (finding.value = f)).catch((e: unknown) => {
-        if (!stop.signal.aborted) console.error('[search]', e)
-      })
+      library
+        .search(query, stop.signal, (f) => (finding.value = f))
+        .catch((e: unknown) => {
+          if (!stop.signal.aborted) console.error('[search]', e)
+        })
     }, 280)
     return () => {
       clearTimeout(wait)
@@ -47,14 +49,29 @@ export function AddSheet({ booth, listener }: { booth: Booth; listener: Listener
     <Sheet title="Sumar temas" onClose={close} wide>
       <div class="ways">
         {choosers.map((s) => (
-          <button key={s.id} type="button" class={s.here ? 'big' : 'big ghost'} disabled={taking.value !== null} onClick={() => void choose(booth, s)}>
+          <button
+            key={s.id}
+            type="button"
+            class={s.here ? 'big' : 'big ghost'}
+            disabled={taking.value !== null}
+            onClick={() => void choose(booth, s)}
+          >
             {s.here && <Icon name="folder" />} {taking.value === s.id ? 'Un segundo' : s.here ? 'De este aparato' : s.name}
           </button>
         ))}
       </div>
       <label class="search">
         <Icon name="search" />
-        <input ref={input} type="search" enterkeyhint="search" autocomplete="off" placeholder={searchable ? 'Buscá un tema o un artista' : 'Buscá entre lo que ya sumaste'} aria-label="Buscar" value={text.value} onInput={(e) => (text.value = e.currentTarget.value)} />
+        <input
+          ref={input}
+          type="search"
+          enterkeyhint="search"
+          autocomplete="off"
+          placeholder={searchable ? 'Buscá un tema o un artista' : 'Buscá entre lo que ya sumaste'}
+          aria-label="Buscar"
+          value={text.value}
+          onInput={(e) => (text.value = e.currentTarget.value)}
+        />
       </label>
       <section class="found" aria-label={f ? 'Resultados' : 'Lo último que sumaste'}>
         {!f && tunes.length > 0 && <h2>Lo último que sumaste</h2>}
@@ -90,17 +107,29 @@ function Found({ tune, booth, listener }: { tune: Tune; booth: Booth; listener: 
   const now = listener.now.value?.id === tune.id ? listener.now.value : null
   const title = plainTitle(tune.title)
   const from = tune.offers.filter((o) => o.available).map((o) => o.name)
-  const why = !available ? (tune.offers[0]?.why ?? 'Está en el catálogo, pero ninguna fuente lo tiene') : !mixable ? tune.offers.find((o) => o.why)?.why : undefined
+  const why = !available
+    ? (tune.offers[0]?.why ?? 'Está en el catálogo, pero ninguna fuente lo tiene')
+    : !mixable
+      ? tune.offers.find((o) => o.why)?.why
+      : undefined
   return (
     <li class={available ? 'tune' : 'tune gone'}>
-      <button type="button" class="tune-play" disabled={!available} onClick={() => void listener.toggle(tune.id)} aria-label={now && now.state !== 'failed' ? `Parar ${title}` : `Escuchar ${title}`}>
+      <button
+        type="button"
+        class="tune-play"
+        disabled={!available}
+        onClick={() => void listener.toggle(tune.id)}
+        aria-label={now && now.state !== 'failed' ? `Parar ${title}` : `Escuchar ${title}`}
+      >
         {tune.cover ? <img src={tune.cover} alt="" width="48" height="48" loading="lazy" decoding="async" /> : null}
         <Icon name={now && now.state !== 'failed' ? 'pause' : 'play'} />
       </button>
       <span class="row-text">
         <strong>{title}</strong>
         <span>{[tune.artist, tune.version, tune.seconds && clock(tune.seconds)].filter(Boolean).join(', ')}</span>
-        <span class={now?.state === 'failed' || why ? 'why' : undefined}>{now?.state === 'opening' ? 'Abriéndolo' : (now?.note ?? why ?? list(from))}</span>
+        <span class={now?.state === 'failed' || why ? 'why' : undefined}>
+          {now?.state === 'opening' ? 'Abriéndolo' : (now?.note ?? why ?? list(from))}
+        </span>
       </span>
       {mixable && (
         <button

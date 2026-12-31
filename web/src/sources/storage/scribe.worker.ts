@@ -40,7 +40,9 @@ page.onmessage = ({ data }) => {
 
 async function write({ folder, name, content }: ToScribe): Promise<void> {
   const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true })
-  const file = (await directory.getFileHandle(name, { create: true })) as FileSystemFileHandle & { createSyncAccessHandle(): Promise<SyncAccessHandle> }
+  const file = (await directory.getFileHandle(name, { create: true })) as FileSystemFileHandle & {
+    createSyncAccessHandle(): Promise<SyncAccessHandle>
+  }
   const out = await file.createSyncAccessHandle()
   let whole = false
   try {

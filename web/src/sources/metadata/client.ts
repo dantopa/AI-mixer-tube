@@ -20,7 +20,9 @@ export class MetadataClient {
   }
 
   async find(question: MetadataQuestion, signal?: AbortSignal): Promise<OfficialRecording[]> {
-    const response = await this.fetch(`${this.address}/recordings?${new URLSearchParams({ ...question })}`, { signal: withTimeout(60_000, signal) })
+    const response = await this.fetch(`${this.address}/recordings?${new URLSearchParams({ ...question })}`, {
+      signal: withTimeout(60_000, signal),
+    })
     const failure = httpError(response, 'the metadata service')
     if (failure) throw failure
     const { recordings } = (await response.json()) as Partial<Answer>

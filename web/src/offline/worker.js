@@ -15,7 +15,8 @@ self.addEventListener('install', (event) => {
         if (await shell.match(file, { ignoreVary: true })) continue
         // Files with their fingerprint in the name never change: the one an older version kept will do.
         const known = /-[\w-]{8}\.\w+$/.test(file) && (await caches.match(file, { ignoreVary: true }))
-        await (known ? shell.put(file, known) : shell.add(file))
+        // The rest come from the server itself: the browser may still hold the page of the version before.
+        await (known ? shell.put(file, known) : shell.add(new Request(file, { cache: 'reload' })))
       }
     }),
   )
@@ -39,26 +40,31 @@ self.addEventListener('fetch', (event) => {
     if (url.pathname === home.pathname || url.pathname === `${home.pathname}index.html`) event.respondWith(front(request))
     return
   }
-  if (url.pathname.startsWith(`${home.pathname}assets/`) || FILES.includes(`.${url.pathname.slice(home.pathname.length - 1)}`)) event.respondWith(kept(request))
+  if (url.pathname.startsWith(`${home.pathname}assets/`) || FILES.includes(`.${url.pathname.slice(home.pathname.length - 1)}`))
+    event.respondWith(kept(request))
 })
 
 /** The page itself: the kept one, isolated. A newer build is noticed by the browser on its own and is ready next time. */
 async function front(request) {
   const page = (await caches.match('./', { cacheName: SHELL, ignoreVary: true })) ?? (await fetch(request))
-  if (page.type === 'opaqueredirect' || page.redirected) return page
-  const headers = new Headers(page.headers)
+  return page.type === 'opaqueredirect' || page.redirected ? page : isolated(page)
+}
+
+/** The threads of an isolated page have to be isolated too, or the browser does not start them. */
+function isolated(response) {
+  const headers = new Headers(response.headers)
   for (const [name, value] of Object.entries(ISOLATION)) headers.set(name, value)
-  return new Response(page.body, { status: page.status, statusText: page.statusText, headers })
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
 async function kept(request) {
   // Some servers mark everything as depending on who asks (Vary: Origin): here it never does.
   const known = await caches.match(request, { ignoreSearch: true, ignoreVary: true })
-  if (known) return known
+  if (known) return isolated(known)
   const fresh = await fetch(request)
   if (fresh.ok && request.url.includes('/assets/')) {
     const shell = await caches.open(SHELL)
     await shell.put(request, fresh.clone())
   }
-  return fresh
+  return isolated(fresh)
 }

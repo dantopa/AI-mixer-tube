@@ -21,7 +21,11 @@ export class SourceError extends Error {
   /** What to tell the person ("Drive: ...") when there is something better to say than what the code says. */
   readonly words: string | undefined
 
-  constructor(code: SourceErrorCode, detail: string, options: { sourceId?: SourceId; retryAfterMs?: number; words?: string; cause?: unknown } = {}) {
+  constructor(
+    code: SourceErrorCode,
+    detail: string,
+    options: { sourceId?: SourceId; retryAfterMs?: number; words?: string; cause?: unknown } = {},
+  ) {
     super(detail, options.cause === undefined ? undefined : { cause: options.cause })
     this.name = 'SourceError'
     this.code = code
@@ -32,7 +36,9 @@ export class SourceError extends Error {
 
   /** The same failure, saying which source it came from. */
   from(sourceId: SourceId): SourceError {
-    return this.sourceId === sourceId ? this : new SourceError(this.code, this.message, { sourceId, retryAfterMs: this.retryAfterMs, words: this.words, cause: this.cause })
+    return this.sourceId === sourceId
+      ? this
+      : new SourceError(this.code, this.message, { sourceId, retryAfterMs: this.retryAfterMs, words: this.words, cause: this.cause })
   }
 }
 
@@ -41,9 +47,11 @@ export const isAbort = (e: unknown): boolean => e instanceof DOMException && e.n
 /** Whatever a connector threw, as a `SourceError`. The caller's cancellation is not a failure and goes through untouched. */
 export function asSourceError(e: unknown, sourceId?: SourceId): SourceError {
   if (e instanceof SourceError) return sourceId ? e.from(sourceId) : e
-  if (e instanceof DOMException && e.name === 'TimeoutError') return new SourceError('timeout', 'it did not answer in time', { sourceId, cause: e })
+  if (e instanceof DOMException && e.name === 'TimeoutError')
+    return new SourceError('timeout', 'it did not answer in time', { sourceId, cause: e })
   // fetch() reports every network-level failure, CORS included, as a TypeError without details.
-  if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message)) return new SourceError('offline', e.message, { sourceId, cause: e })
+  if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message))
+    return new SourceError('offline', e.message, { sourceId, cause: e })
   return new SourceError('broken', e instanceof Error ? `${e.name}: ${e.message}` : String(e), { sourceId, cause: e })
 }
 

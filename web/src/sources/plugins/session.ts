@@ -17,7 +17,15 @@ export interface Limits {
   idle: number
 }
 
-export const LIMITS: Limits = { launch: 10_000, connect: 15_000, search: 8_000, scan: 30_000, getPlayable: 20_000, longest: 600_000, idle: 60_000 }
+export const LIMITS: Limits = {
+  launch: 10_000,
+  connect: 15_000,
+  search: 8_000,
+  scan: 30_000,
+  getPlayable: 20_000,
+  longest: 600_000,
+  idle: 60_000,
+}
 
 /** The plugin's own signal fires at this share of the limit, so that a well-made one can say "my server is down" itself. */
 const PATIENCE = 0.85

@@ -33,7 +33,12 @@ export class Registry {
   add(connector: SourceConnector, { mayMix = true, plugin = false } = {}): void {
     if (!speaksOurContract(connector.apiVersion)) throw new Error(`${connector.id} speaks version ${connector.apiVersion} of the contract`)
     this.entries.get(connector.id)?.stop?.()
-    this.entries.set(connector.id, { connector, mix: mayMix && connector.capabilities.canMix, plugin, stop: connector.onStatus?.(() => this.onChange()) })
+    this.entries.set(connector.id, {
+      connector,
+      mix: mayMix && connector.capabilities.canMix,
+      plugin,
+      stop: connector.onStatus?.(() => this.onChange()),
+    })
     this.onChange()
   }
 
@@ -61,7 +66,13 @@ export class Registry {
   }
 
   states(): SourceState[] {
-    return this.list().map(({ connector, mix }) => ({ id: connector.id, enabled: this.isOn(connector.id), state: connector.status().state, canMix: mix, mixWith: connector.capabilities.mixWith }))
+    return this.list().map(({ connector, mix }) => ({
+      id: connector.id,
+      enabled: this.isOn(connector.id),
+      state: connector.status().state,
+      canMix: mix,
+      mixWith: connector.capabilities.mixWith,
+    }))
   }
 
   setOrder(ids: SourceId[]): void {

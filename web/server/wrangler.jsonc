@@ -9,7 +9,7 @@
     "directory": "../dist",
     "binding": "ASSETS",
     // Everything else is a file: it is served without running anything, which costs nothing.
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*"],
   },
   "durable_objects": { "bindings": [{ "name": "MUSICBRAINZ", "class_name": "MusicBrainz" }] },
   "exports": { "MusicBrainz": { "type": "durable-object", "storage": "sqlite" } },
@@ -19,8 +19,8 @@
     "MB_CONTACT": "",
     // A copy of our own (metabrainz/musicbrainz-docker) is these two lines: its address, and as many per second as it takes.
     "MB_BASE": "https://musicbrainz.org/ws/2",
-    "MB_RATE": "1"
+    "MB_RATE": "1",
   },
   // What people look for is nobody's business.
-  "observability": { "enabled": false }
+  "observability": { "enabled": false },
 }

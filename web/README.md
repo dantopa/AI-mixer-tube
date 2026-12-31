@@ -22,29 +22,29 @@ página ──── cabina (src/app) ──── fuentes (src/sources)
   └── parlante (AudioWorklet): solo toca lo que ya está mezclado
 ```
 
-| Carpeta | Qué hay |
-|---|---|
+| Carpeta             | Qué hay                                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `src/core/analysis` | Cómo escucha: la red de beats ([Beat This!](https://github.com/CPJKU/beat_this)), la grilla exacta, las frases, el tono |
-| `src/core/engine` | Cómo suena: estirado de tempo, ecualizador, filtros, eco y limitador. Sin fechas, sin red, sin navegador |
-| `src/core/mix` | Cómo piensa: dónde y con qué truco pasa de un tema a otro, y en qué orden van |
-| `src/platform` | Lo que depende del navegador: hilos, audio, almacenamiento |
-| `src/app` | La cabina: el estado de la app y todo lo que una persona puede hacer |
-| `src/ui` | La interfaz |
-| `src/sources` | De dónde sale la música ([diseño](docs/fuentes-de-audio.md)) |
-| `plugins` | Cómo conectar un servidor propio ([guía](plugins/README.md)) |
-| `server` | Un backend opcional para los nombres oficiales de los temas ([guía](server/README.md)) |
+| `src/core/engine`   | Cómo suena: estirado de tempo, ecualizador, filtros, eco y limitador. Sin fechas, sin red, sin navegador                |
+| `src/core/mix`      | Cómo piensa: dónde y con qué truco pasa de un tema a otro, y en qué orden van                                           |
+| `src/platform`      | Lo que depende del navegador: hilos, audio, almacenamiento                                                              |
+| `src/app`           | La cabina: el estado de la app y todo lo que una persona puede hacer                                                    |
+| `src/ui`            | La interfaz                                                                                                             |
+| `src/sources`       | De dónde sale la música ([diseño](docs/fuentes-de-audio.md))                                                            |
+| `plugins`           | Cómo conectar un servidor propio ([guía](plugins/README.md))                                                            |
+| `server`            | Un backend opcional para los nombres oficiales de los temas ([guía](server/README.md))                                  |
 
 `core` no importa nada de las otras carpetas, y la app no conoce ninguna fuente por su nombre: agregar una no toca ni la cabina ni la interfaz.
 
 ### Los cinco trucos
 
-| | |
-|---|---|
+|             |                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------- |
 | **Fundido** | El nuevo entra sin bajo, los bajos cambian de mano en el uno y el viejo se derrite encima |
-| **Marea** | El viejo sube por un filtro mientras el nuevo ocupa el piso |
-| **Caída** | El viejo se vacía en el último compás y el nuevo cae entero en el uno |
-| **Redoble** | El último compás se repite cada vez más cortito |
-| **Eco** | Corta y queda resonando. Es la salida cuando los tempos no se encuentran |
+| **Marea**   | El viejo sube por un filtro mientras el nuevo ocupa el piso                               |
+| **Caída**   | El viejo se vacía en el último compás y el nuevo cae entero en el uno                     |
+| **Redoble** | El último compás se repite cada vez más cortito                                           |
+| **Eco**     | Corta y queda resonando. Es la salida cuando los tempos no se encuentran                  |
 
 Durante un enganche el tempo va del de un tema al del otro. Cada tema suena solo a su velocidad, copiado muestra por muestra, y se estira más cuanto menos se escucha.
 
@@ -52,13 +52,13 @@ Durante un enganche el tempo va del de un tema al del otro. Cada tema suena solo
 
 En un servidor de cuatro núcleos, con 36 temas reales (cumbia, reggaetón, house) y con temas sintéticos cuyos beats se conocen.
 
-| | |
-|---|---|
-| Error de la grilla, en temas sintéticos | hasta 1,4 ms en los de máquina; unos 5 ms en los tocados a mano |
-| Golpes de un tema contra los del otro, en 10 enganches reales | 0 a 3 ms en 9; el otro no dio una medida clara |
-| Lo que sale del navegador contra el cálculo de referencia | menos de una diezmilésima de diferencia, enganche incluido |
-| Escuchar un tema de 4 minutos | unos 12 s con cuatro núcleos, 25 s con uno |
-| Grabar 5:46 a WAV | 8 s |
+|                                                               |                                                                 |
+| ------------------------------------------------------------- | --------------------------------------------------------------- |
+| Error de la grilla, en temas sintéticos                       | hasta 1,4 ms en los de máquina; unos 5 ms en los tocados a mano |
+| Golpes de un tema contra los del otro, en 10 enganches reales | 0 a 3 ms en 9; el otro no dio una medida clara                  |
+| Lo que sale del navegador contra el cálculo de referencia     | menos de una diezmilésima de diferencia, enganche incluido      |
+| Escuchar un tema de 4 minutos                                 | unos 12 s con cuatro núcleos, 25 s con uno                      |
+| Grabar 5:46 a WAV                                             | 8 s                                                             |
 
 ## Publicarla
 
@@ -66,20 +66,24 @@ Es un sitio estático: `dist/` va a cualquier hosting. Conviene que mande dos en
 
 Se configura al compilar, con variables de entorno. Ninguna es secreta: todo lo que hay en la página lo puede leer cualquiera.
 
-| Variable | Para qué |
-|---|---|
-| `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` | Prender Google Drive |
-| `VITE_AUDIUS_MIX=on` | Dejar mezclar lo de Audius, el día que lo confirmen por escrito |
-| `VITE_METADATA_URL` | La dirección del backend |
-| `VITE_SOURCES="local sampler"` | Ofrecer solo esas fuentes, si se publica donde no hay salida a internet |
+| Variable                                       | Para qué                                                                |
+| ---------------------------------------------- | ----------------------------------------------------------------------- |
+| `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` | Prender Google Drive                                                    |
+| `VITE_AUDIUS_MIX=on`                           | Dejar mezclar lo de Audius, el día que lo confirmen por escrito         |
+| `VITE_METADATA_URL`                            | La dirección del backend                                                |
+| `VITE_SOURCES="local sampler"`                 | Ofrecer solo esas fuentes, si se publica donde no hay salida a internet |
 
 `public/sampler/songs.json` es la lista de temas de prueba. Sin ese archivo, el botón no aparece.
 
+## Qué navegador necesita
+
+Chrome o Edge 120, Safari 17.4 (iPhone con iOS 17.4) o Firefox 124, o más nuevos. Sale de cruzar lo que usa el código con las tablas de MDN; en uno más viejo, la página lo dice en vez de quedarse negra. En Safari escucha con un solo núcleo: no entiende el segundo encabezado de arriba.
+
 ## Sin verificar
 
-- **En un teléfono de verdad.** Se probó en Chromium, con pantallas de celular emuladas. Falta ver el calor, la pantalla bloqueada, los auriculares Bluetooth y todo Safari.
+- **En un teléfono de verdad.** Se probó en Chromium, con pantallas de celular emuladas. Falta ver el calor, la pantalla bloqueada, los auriculares Bluetooth y todo Safari y Firefox.
 - **De oído.** Las medidas dicen que los enganches caen donde tienen que caer. Que además gusten, lo dice alguien que baila.
 
 ## Licencias
 
-El código va con la licencia del repositorio (GPL-3.0). Adentro viajan Beat This! (código y pesos, MIT), ONNX Runtime (MIT), Preact (MIT), Mediabunny (MPL-2.0), LAME (LGPL, para el MP3), la tipografía Archivo, de Omnibus-Type (OFL), y, en los temas de prueba, *Exceso de Cumbia*, de Capitán Ulkoma ([CC BY 4.0](https://archive.org/details/excesodecumbia)).
+El código va con la licencia del repositorio (GPL-3.0). Adentro viajan Beat This! (código y pesos, MIT), ONNX Runtime (MIT), Preact (MIT), Mediabunny (MPL-2.0), LAME (LGPL, para el MP3), la tipografía Archivo, de Omnibus-Type (OFL), y, en los temas de prueba, _Exceso de Cumbia_, de Capitán Ulkoma ([CC BY 4.0](https://archive.org/details/excesodecumbia)).

@@ -59,18 +59,40 @@ export class Enricher {
   private async improve(r: Recording): Promise<boolean> {
     const title = r.version.label ? `${r.title} (${r.version.label})` : r.title
     const artists = this.catalogue.names(r)
-    const question: MetadataQuestion | null = r.mbid ? { mbid: r.mbid } : r.isrcs[0] ? { isrc: r.isrcs[0] } : artists[0] ? { artist: artists[0], title } : null
+    const question: MetadataQuestion | null = r.mbid
+      ? { mbid: r.mbid }
+      : r.isrcs[0]
+        ? { isrc: r.isrcs[0] }
+        : artists[0]
+          ? { artist: artists[0], title }
+          : null
     const found = question ? await this.client.find(question) : []
     this.catalogue.asked(r, this.now())
     const known = found.map((f) => {
       const { song, version } = parseTitle(f.title, f.disambiguation)
-      return { id: f.mbid as RecordingId, title: song, version, artists: f.artists.map((a) => a.name), durationSec: f.durationSec, isrcs: f.isrcs, mbid: f.mbid }
+      return {
+        id: f.mbid as RecordingId,
+        title: song,
+        version,
+        artists: f.artists.map((a) => a.name),
+        durationSec: f.durationSec,
+        isrcs: f.isrcs,
+        mbid: f.mbid,
+      }
     })
-    const decision = matchTrack({ id: r.id, title, artists, durationSec: r.durationSec, isrc: r.isrcs[0], mbid: r.mbid, playable: true }, known)
+    const decision = matchTrack(
+      { id: r.id, title, artists, durationSec: r.durationSec, isrc: r.isrcs[0], mbid: r.mbid, playable: true },
+      known,
+    )
     if (decision.kind !== 'same') return false
     const f = found.find((x) => x.mbid === (decision.recordingId as string))!
     const k = known.find((x) => x.mbid === f.mbid)!
-    this.catalogue.official(r, { ...f, title: k.title, version: k.version, album: f.album && { ...f.album, artworkUrl: coverOf(f.album.mbid) } })
+    this.catalogue.official(r, {
+      ...f,
+      title: k.title,
+      version: k.version,
+      album: f.album && { ...f.album, artworkUrl: coverOf(f.album.mbid) },
+    })
     return true
   }
 }

@@ -34,7 +34,9 @@ const PATHS = {
   right: <path d="m9.5 6 6 6-6 6" />,
   up: <path d="m6 14 6-6 6 6" />,
   down: <path d="m6 10 6 6 6-6" />,
-  hand: <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5v-1a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6c-3 0-4.4-1.6-5.7-4.2L4 13.2a1.5 1.5 0 0 1 2.6-1.4L8 14" />,
+  hand: (
+    <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5v-1a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6c-3 0-4.4-1.6-5.7-4.2L4 13.2a1.5 1.5 0 0 1 2.6-1.4L8 14" />
+  ),
   ear: <path d="M7 9.5a5 5 0 0 1 10 0c0 3.5-3.5 4-3.5 7.2a3 3 0 0 1-5.5 1.6M9.8 9.8a2.2 2.2 0 0 1 4.4 0c0 1.3-1 1.7-1.7 2.4" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
 } as const
@@ -44,7 +46,18 @@ export type IconName = keyof typeof PATHS
 /** One set of icons: 24 px, two-pixel strokes, round ends. Always beside words or inside something that has a name. */
 export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
   return (
-    <svg class="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <svg
+      class="icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
       {PATHS[name]}
     </svg>
   )

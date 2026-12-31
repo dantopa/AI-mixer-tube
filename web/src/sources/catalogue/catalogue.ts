@@ -3,7 +3,18 @@ import { matchTrack, normaliseIsrc, readings, type Heard, type KnownRecording } 
 import { plain } from '../mapping/names.ts'
 import { SCOPES, type Scope } from '../resolve/resolve.ts'
 import type { Store } from '../storage/store.ts'
-import { linkKey, type Album, type AlbumId, type Artist, type ArtistId, type Link, type LinkKey, type Measure, type Recording, type RecordingId } from './model.ts'
+import {
+  linkKey,
+  type Album,
+  type AlbumId,
+  type Artist,
+  type ArtistId,
+  type Link,
+  type LinkKey,
+  type Measure,
+  type Recording,
+  type RecordingId,
+} from './model.ts'
 
 /** What a source says about tempo and key is worth this much: right often enough to show, never to mix by. */
 const SOURCE_CONFIDENCE = 0.4
@@ -147,7 +158,11 @@ export class Catalogue {
    * Ties a song of a source to its recording, or updates what is known about it. [fleeting]: it only showed up in a
    * search. [heard]: what a fingerprint service said about it.
    */
-  add(sourceId: SourceId, track: SourceTrack, { fleeting = false, heard = [] }: { fleeting?: boolean; heard?: readonly Heard[] } = {}): Link {
+  add(
+    sourceId: SourceId,
+    track: SourceTrack,
+    { fleeting = false, heard = [] }: { fleeting?: boolean; heard?: readonly Heard[] } = {},
+  ): Link {
     const key = linkKey(sourceId, track.id)
     const before = this.links.get(key)
     const link = before ? this.refresh(before, track, heard) : this.place(sourceId, track, heard, fleeting)
@@ -195,7 +210,8 @@ export class Catalogue {
       return link
     }
     const decision = matchTrack(track, this.candidates(track, heard), heard)
-    if (decision.kind === 'same' && decision.recordingId === link.recordingId) return Object.assign(link, { method: decision.method, confidence: decision.confidence })
+    if (decision.kind === 'same' && decision.recordingId === link.recordingId)
+      return Object.assign(link, { method: decision.method, confidence: decision.confidence })
     this.detach(link)
     return Object.assign(this.place(link.sourceId, track, heard, this.fleeting.has(r.id)), { audio: link.audio })
   }
@@ -314,7 +330,11 @@ export class Catalogue {
     r.title = names.title
     r.version = names.version
     r.artistIds = names.artists.map((a) => this.artistNamed(a.name, 'musicbrainz', a.mbid))
-    if (names.album) r.albumIds = [this.albumNamed(names.album.title, r.artistIds, 'musicbrainz', names.album), ...r.albumIds.filter((id) => plain(this.albums.get(id)?.title ?? '') !== plain(names.album!.title))]
+    if (names.album)
+      r.albumIds = [
+        this.albumNamed(names.album.title, r.artistIds, 'musicbrainz', names.album),
+        ...r.albumIds.filter((id) => plain(this.albums.get(id)?.title ?? '') !== plain(names.album!.title)),
+      ]
     r.isrcs = [...new Set([...r.isrcs, ...names.isrcs.map(normaliseIsrc)])]
     r.durationSec ??= names.durationSec
     r.origin = 'musicbrainz'
@@ -345,7 +365,16 @@ export class Catalogue {
   }
 
   private create(track: SourceTrack, fleeting: boolean): RecordingId {
-    const r: Recording = { id: `rec_${crypto.randomUUID()}`, title: '', version: { traits: [], by: '', label: '' }, artistIds: [], albumIds: [], isrcs: [], origin: 'source', addedAt: this.now() }
+    const r: Recording = {
+      id: `rec_${crypto.randomUUID()}`,
+      title: '',
+      version: { traits: [], by: '', label: '' },
+      artistIds: [],
+      albumIds: [],
+      isrcs: [],
+      origin: 'source',
+      addedAt: this.now(),
+    }
     this.recordings.set(r.id, r)
     if (fleeting) this.fleeting.add(r.id)
     this.describe(r, track)
@@ -393,10 +422,18 @@ export class Catalogue {
   }
 
   /** Two bands may both have a "Grandes éxitos": an album is its title and whose it is. */
-  private albumNamed(title: string, artistIds: ArtistId[], origin: Album['origin'], more: Partial<Pick<Album, 'mbid' | 'year' | 'artworkUrl'>>): AlbumId {
-    const known = (this.albumsByName.get(plain(title)) ?? []).map((id) => this.albums.get(id)!).find((a) => a.artistIds.some((id) => artistIds.includes(id)))
+  private albumNamed(
+    title: string,
+    artistIds: ArtistId[],
+    origin: Album['origin'],
+    more: Partial<Pick<Album, 'mbid' | 'year' | 'artworkUrl'>>,
+  ): AlbumId {
+    const known = (this.albumsByName.get(plain(title)) ?? [])
+      .map((id) => this.albums.get(id)!)
+      .find((a) => a.artistIds.some((id) => artistIds.includes(id)))
     if (known) {
-      if (known.origin !== 'user') Object.assign(known, { ...defined(more), ...defined({ mbid: known.mbid, year: known.year, artworkUrl: known.artworkUrl }) })
+      if (known.origin !== 'user')
+        Object.assign(known, { ...defined(more), ...defined({ mbid: known.mbid, year: known.year, artworkUrl: known.artworkUrl }) })
       return known.id
     }
     const a: Album = { id: `alb_${crypto.randomUUID()}`, title, artistIds, origin, ...defined(more) }
@@ -439,7 +476,19 @@ export class Catalogue {
 
   private knownOf(r: Recording): KnownRecording {
     let k = this.known.get(r.id)
-    if (!k) this.known.set(r.id, (k = { id: r.id, title: r.title, version: r.version, artists: this.names(r), durationSec: r.durationSec, isrcs: r.isrcs, mbid: r.mbid }))
+    if (!k)
+      this.known.set(
+        r.id,
+        (k = {
+          id: r.id,
+          title: r.title,
+          version: r.version,
+          artists: this.names(r),
+          durationSec: r.durationSec,
+          isrcs: r.isrcs,
+          mbid: r.mbid,
+        }),
+      )
     return k
   }
 
@@ -502,7 +551,9 @@ class Index {
     if (track.isrc) terms.push(`isrc:${normaliseIsrc(track.isrc)}`)
     for (const way of readings(track)) {
       const size = (word: string) => this.posts.get(word)?.size ?? 0
-      const rarest = wordsIn(way.song).filter((w) => size(w) > 0).sort((a, b) => size(a) - size(b))
+      const rarest = wordsIn(way.song)
+        .filter((w) => size(w) > 0)
+        .sort((a, b) => size(a) - size(b))
       terms.push(begins(way.song), ...rarest.slice(0, 2))
     }
     return new Set(terms.flatMap((t) => [...(this.posts.get(t) ?? [])]))

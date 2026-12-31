@@ -38,12 +38,12 @@ Todo lo que se puede devolver está en [`sdk/index.d.ts`](sdk/index.d.ts). Tu ed
 
 ## Las funciones
 
-| Función | Para qué | Tiempo |
-|---|---|---|
-| `connect` (opcional) | Probar que los datos sirven, cuando la persona conecta la fuente | 15 s |
-| `search` | Buscar. Va con `"search": true` | 8 s |
-| `scan` | Traer todo, por páginas. Va con `"libraryScan": true` | 30 s por página |
-| `getPlayable` | El audio de un tema: una dirección, o los bytes | 20 s sin novedades, 10 minutos en total |
+| Función              | Para qué                                                         | Tiempo                                  |
+| -------------------- | ---------------------------------------------------------------- | --------------------------------------- |
+| `connect` (opcional) | Probar que los datos sirven, cuando la persona conecta la fuente | 15 s                                    |
+| `search`             | Buscar. Va con `"search": true`                                  | 8 s                                     |
+| `scan`               | Traer todo, por páginas. Va con `"libraryScan": true`            | 30 s por página                         |
+| `getPlayable`        | El audio de un tema: una dirección, o los bytes                  | 20 s sin novedades, 10 minutos en total |
 
 - **Pasale `signal` a cada `fetch`.** Avisa cuando ya nadie espera la respuesta, y un rato antes de que se acabe el tiempo.
 - **Si bajás algo largo, llamá a `progress(recibido, total)`.** Muestra cuánto va y te da más tiempo.

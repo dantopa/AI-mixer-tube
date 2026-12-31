@@ -26,6 +26,8 @@ export interface Transition {
   beats: number
   /** Beat of the mix where the bass, and the lead, change hands. */
   swap: number
+  /** Beats of a bar of the mix. */
+  perBar: number
   /** Grid beats each song spends per beat of the mix: 2 for the one that counts twice as fast. */
   outStep: 1 | 2
   inStep: 1 | 2
@@ -70,7 +72,9 @@ export function movesOf(t: Transition, clock: MixClock): MixMoves {
   const s = t.swap
   const curve = (...points: [beat: number, value: number, shape?: Shape, shift?: number][]) => {
     let last = -Infinity
-    return new Curve(points.map(([b, value, shape, shift = 0]): Point => ({ at: (last = Math.max(last, clock.frame(b) + shift)), value, shape })))
+    return new Curve(
+      points.map(([b, value, shape, shift = 0]): Point => ({ at: (last = Math.max(last, clock.frame(b) + shift)), value, shape })),
+    )
   }
   const bassIn = curve([Math.max(0, s - 0.25), 0], [s, 1, 'smooth', -BASS_AHEAD])
   const bassOut = curve([Math.max(0, s - 0.5), 1], [s, 0, 'smooth', -BASS_AHEAD / 2])
@@ -97,9 +101,13 @@ export function movesOf(t: Transition, clock: MixClock): MixMoves {
     }
     case 'drop': {
       // Everything on the last beat of the mix: the swap is the landing.
-      const thin = Math.min(4, n)
+      const thin = Math.min(t.perBar, n)
       return {
-        in: { fader: curve([0, 0], [Math.max(0, n - thin), 0], [n, 0.45, 'power-in', -BASS_AHEAD], [n, 1, 'line', -BASS_AHEAD / 2]), low: curve([n, 0, 'line', -2 * BASS_AHEAD], [n, 1, 'line', -BASS_AHEAD]), mid: curve([n, 0.3, 'line', -2 * BASS_AHEAD], [n, 1, 'line', -BASS_AHEAD]) },
+        in: {
+          fader: curve([0, 0], [Math.max(0, n - thin), 0], [n, 0.45, 'power-in', -BASS_AHEAD], [n, 1, 'line', -BASS_AHEAD / 2]),
+          low: curve([n, 0, 'line', -2 * BASS_AHEAD], [n, 1, 'line', -BASS_AHEAD]),
+          mid: curve([n, 0.3, 'line', -2 * BASS_AHEAD], [n, 1, 'line', -BASS_AHEAD]),
+        },
         out: {
           fader: curve([n, 1, 'line', -400], [n, 0, 'line', -80]),
           highpass: curve([n - thin, OPEN.highpass], [n - thin + 0.01, 60], [n, 900, 'octaves']),
@@ -113,7 +121,12 @@ export function movesOf(t: Transition, clock: MixClock): MixMoves {
         in: { fader: curve([0, 0], [Math.max(1, s * 0.6), 1, 'power-in']), low: bassIn, mid: curve([0, 0.5], [s, 1, 'smooth']) },
         out: {
           fader: curve([s, 1], [n, 0, 'power-out']),
-          highpass: curve([Math.max(0, s - 4), OPEN.highpass], [Math.max(0, s - 4) + 0.01, 40], [s, 320, 'octaves'], [n, 4200, 'octaves']),
+          highpass: curve(
+            [Math.max(0, s - t.perBar), OPEN.highpass],
+            [Math.max(0, s - t.perBar) + 0.01, 40],
+            [s, 320, 'octaves'],
+            [n, 4200, 'octaves'],
+          ),
         },
       }
     case 'roll':
@@ -121,7 +134,7 @@ export function movesOf(t: Transition, clock: MixClock): MixMoves {
         in: { fader: curve([n, 0, 'line', -2 * BASS_AHEAD], [n, 1, 'line', -BASS_AHEAD]) },
         out: {
           fader: curve([n, 1, 'line', -400], [n, 0, 'line', -80]),
-          highpass: curve([Math.max(0, n - 4), OPEN.highpass], [Math.max(0, n - 4) + 0.01, 60], [n, 1400, 'octaves']),
+          highpass: curve([Math.max(0, n - t.perBar), OPEN.highpass], [Math.max(0, n - t.perBar) + 0.01, 60], [n, 1400, 'octaves']),
         },
       }
     case 'echo': {
@@ -144,7 +157,15 @@ export function movesOf(t: Transition, clock: MixClock): MixMoves {
  */
 export function outPattern(t: Transition): [mixFrom: number, mixTo: number, sourceFrom: number][] {
   const plain = Array.from({ length: t.beats }, (_, i): [number, number, number] => [i, i + 1, i])
-  if (t.style !== 'roll' || t.beats < 4) return plain
-  const bar = t.beats - 4
-  return [...plain.slice(0, bar), [bar, bar + 1, bar], [bar + 1, bar + 2, bar + 1], [bar + 2, bar + 3, bar], [bar + 3, bar + 3.5, bar], [bar + 3.5, bar + 3.75, bar], [bar + 3.75, bar + 4, bar]]
+  if (t.style !== 'roll' || t.beats < t.perBar) return plain
+  const bar = t.beats - t.perBar
+  // The bar goes as it is up to its last two beats; those are its first beat again, whole, in half, and in quarters.
+  const [last, end] = [t.beats - 1, t.beats]
+  return [
+    ...plain.slice(0, end - 2),
+    [end - 2, last, bar],
+    [last, last + 0.5, bar],
+    [last + 0.5, last + 0.75, bar],
+    [last + 0.75, end, bar],
+  ]
 }

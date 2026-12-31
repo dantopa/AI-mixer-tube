@@ -22,7 +22,10 @@ describe('searching everywhere at once', () => {
     // Before anybody answers, what is already in the catalogue.
     expect(findings).toMatchObject([{ tunes: [{ id: t.id }], waiting: ['Lento', 'Rápido'] }])
     await settle()
-    expect(findings.at(-1)).toMatchObject({ waiting: ['Lento'], tunes: [{ title: 'Olvídala', offers: [{ source: 'mine' }, { source: 'fast' }] }, { title: 'Olvídala ya' }] })
+    expect(findings.at(-1)).toMatchObject({
+      waiting: ['Lento'],
+      tunes: [{ title: 'Olvídala', offers: [{ source: 'mine' }, { source: 'fast' }] }, { title: 'Olvídala ya' }],
+    })
     answer({ tracks: [song('Olvídala', 'Tercera Banda')] })
     await searching
     expect(findings.at(-1)).toMatchObject({ waiting: [], failed: [] })
@@ -37,7 +40,9 @@ describe('searching everywhere at once', () => {
       setTimeout(() => c.abort(new DOMException('late', 'TimeoutError')), ms / 100)
       return c.signal
     })
-    const [dead, hung, liar, fine] = ['Muerta', 'Colgada', 'Mentirosa', 'Bien'].map((name, i) => new Fake(`s${i}`, { name, songs: [song('Olvídala')] }))
+    const [dead, hung, liar, fine] = ['Muerta', 'Colgada', 'Mentirosa', 'Bien'].map(
+      (name, i) => new Fake(`s${i}`, { name, songs: [song('Olvídala')] }),
+    )
     dead.searching = () => Promise.reject(new SourceError('offline', 'x'))
     hung.searching = never
     liar.searching = async () => ({ tracks: null }) as unknown as SearchPage
@@ -48,7 +53,9 @@ describe('searching everywhere at once', () => {
     expect(last).toMatchObject({ tunes: [{ title: 'Olvídala' }], waiting: ['Colgada'] })
     await searching
     expect(last.waiting).toEqual([])
-    expect(new Set(last.failed.map((f) => `${f.name} ${f.why}`))).toEqual(new Set(['Muerta no hay conexión', 'Mentirosa contestó cualquier cosa', 'Colgada no contestó']))
+    expect(new Set(last.failed.map((f) => `${f.name} ${f.why}`))).toEqual(
+      new Set(['Muerta no hay conexión', 'Mentirosa contestó cualquier cosa', 'Colgada no contestó']),
+    )
   })
 
   it('a new search cancels the one before, all the way to the sources', async () => {

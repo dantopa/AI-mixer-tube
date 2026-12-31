@@ -4,9 +4,10 @@ import { SetRenderer } from '../src/core/engine/renderer.ts'
 import { Limiter } from '../src/core/engine/limiter.ts'
 import type { SetTimeline } from '../src/core/engine/timeline.ts'
 import { HOP } from '../src/core/engine/vocoder.ts'
+import { Director } from '../src/core/mix/director.ts'
 import { compileSet, levelOf } from '../src/core/mix/set.ts'
 import { STYLES, type Transition } from '../src/core/mix/transition.ts'
-import { playSong, SR, type Song } from './fixtures/band.ts'
+import { playSong, rng, SR, type Song } from './fixtures/band.ts'
 import { analysisOf, reader } from './fixtures/known.ts'
 
 let a: Song
@@ -16,14 +17,43 @@ let bb: Analysis
 let usual: number
 
 beforeAll(() => {
-  a = playSong({ bpm: 91, seed: 3, arrangement: [['verse', 8], ['chorus', 8], ['outro', 8]] })
-  b = playSong({ bpm: 96, seed: 9, root: 5, lead: 0.4, arrangement: [['intro', 8], ['verse', 8], ['chorus', 8]] })
+  a = playSong({
+    bpm: 91,
+    seed: 3,
+    arrangement: [
+      ['verse', 8],
+      ['chorus', 8],
+      ['outro', 8],
+    ],
+  })
+  b = playSong({
+    bpm: 96,
+    seed: 9,
+    root: 5,
+    lead: 0.4,
+    arrangement: [
+      ['intro', 8],
+      ['verse', 8],
+      ['chorus', 8],
+    ],
+  })
   aa = analysisOf(a)
   bb = analysisOf(b)
   usual = Math.max(sharpest(a.left) * levelOf(aa), sharpest(b.left) * levelOf(bb))
 })
 
-const mix = (over: Partial<Transition> = {}): Transition => ({ style: 'blend', outBeat: 64, inBeat: 0, beats: 32, swap: 16, outStep: 1, inStep: 1, nudge: 0, ...over })
+const mix = (over: Partial<Transition> = {}): Transition => ({
+  style: 'blend',
+  outBeat: 64,
+  inBeat: 0,
+  beats: 32,
+  swap: 16,
+  perBar: 4,
+  outStep: 1,
+  inStep: 1,
+  nudge: 0,
+  ...over,
+})
 
 function renderAll(timeline: SetTimeline, only?: string, from = 0, frames = timeline.length) {
   const sources: Record<string, Song> = { a, b }
@@ -74,8 +104,15 @@ describe('rendering a set', () => {
   it('keeps the kicks of both songs together through the whole mix, within 3 ms', () => {
     // No bass swap here: both kicks must be there to be compared.
     const t = mix({ style: 'blend' })
-    const set = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [t])
-    for (const c of set.timeline.clips) for (const k of ['low', 'mid', 'high', 'fader'] as const) c.knobs[k] = Object.assign(c.knobs[k], { points: [{ at: 0, value: 1 }] })
+    const set = compileSet(
+      [
+        { id: 'a', analysis: aa },
+        { id: 'b', analysis: bb },
+      ],
+      [t],
+    )
+    for (const c of set.timeline.clips)
+      for (const k of ['low', 'mid', 'high', 'fader'] as const) c.knobs[k] = Object.assign(c.knobs[k], { points: [{ at: 0, value: 1 }] })
     const from = set.spans[1].enters
     const ka = kicks(renderAll(set.timeline, 'a').left).filter((x) => x * SR > from + 4000 && x * SR < set.spans[0].ends - 4000)
     const kb = kicks(renderAll(set.timeline, 'b').left).filter((x) => x * SR > from + 4000 && x * SR < set.spans[0].ends - 4000)
@@ -86,7 +123,13 @@ describe('rendering a set', () => {
   })
 
   it('goes from one tempo to the other without a step', () => {
-    const set = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [mix()])
+    const set = compileSet(
+      [
+        { id: 'a', analysis: aa },
+        { id: 'b', analysis: bb },
+      ],
+      [mix()],
+    )
     const at = set.clocks[0].at
     const bpm = Array.from(at.subarray(1), (x, i) => (60 * SR) / (x - at[i]))
     expect(bpm[0]).toBeCloseTo(91, 1)
@@ -99,8 +142,19 @@ describe('rendering a set', () => {
 
   for (const style of STYLES) {
     it(`${style}: no clicks, no silence, nothing over full scale`, () => {
-      const t = style === 'echo' ? mix({ style, beats: 0, swap: 0, outBeat: 80 }) : style === 'drop' || style === 'roll' ? mix({ style, beats: 8, swap: 8, outBeat: 72, inBeat: 24 }) : mix({ style })
-      const set = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [t])
+      const t =
+        style === 'echo'
+          ? mix({ style, beats: 0, swap: 0, outBeat: 80 })
+          : style === 'drop' || style === 'roll'
+            ? mix({ style, beats: 8, swap: 8, outBeat: 72, inBeat: 24 })
+            : mix({ style })
+      const set = compileSet(
+        [
+          { id: 'a', analysis: aa },
+          { id: 'b', analysis: bb },
+        ],
+        [t],
+      )
       const begin = set.spans[1].enters - 2 * SR
       const { left } = renderAll(set.timeline, undefined, begin, set.spans[1].alone + 3 * SR - begin)
       let peak = 0
@@ -115,12 +169,20 @@ describe('rendering a set', () => {
       // The second difference of a click dwarfs that of the hi-hats already in the songs.
       expect(jump).toBeLessThan(2.2 * usual)
       // The songs breathe on their own (fills, a bare intro): the mix may not be emptier than the emptiest of that.
-      expect(emptiest(left, from, to)).toBeGreaterThan(0.6 * Math.min(emptiest(a.left, SR, a.left.length - 2 * SR), emptiest(b.left, SR, b.left.length - 2 * SR)))
+      expect(emptiest(left, from, to)).toBeGreaterThan(
+        0.6 * Math.min(emptiest(a.left, SR, a.left.length - 2 * SR), emptiest(b.left, SR, b.left.length - 2 * SR)),
+      )
     })
   }
 
   it('sounds the same after jumping into the middle as when played through', () => {
-    const set = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [mix()])
+    const set = compileSet(
+      [
+        { id: 'a', analysis: aa },
+        { id: 'b', analysis: bb },
+      ],
+      [mix()],
+    )
     const whole = renderAll(set.timeline).left
     const from = Math.round(set.clocks[0].frame(12) / HOP) * HOP
     const part = renderAll(set.timeline, undefined, from, 4 * SR)
@@ -138,8 +200,44 @@ describe('rendering a set', () => {
     for (let k = 0; k < 60; k++) expect(Math.abs(e1[k] - e2[k])).toBeLessThan(0.15 * Math.max(...e1))
   })
 
+  it('keeps the tail of an echo whose cut is moved while the song plays', () => {
+    const songs = [
+      { id: 'a', analysis: aa },
+      { id: 'b', analysis: bb },
+    ]
+    // The incoming song silent: what is left after the cut is the echo and nothing else.
+    const cut = (outBeat: number) => {
+      const set = compileSet(songs, [mix({ style: 'echo', beats: 0, swap: 0, outBeat })])
+      return { ...set, timeline: { ...set.timeline, clips: set.timeline.clips.slice(0, 1) } }
+    }
+    const [early, late] = [cut(48), cut(64)]
+    // On a straight grid the delay is the very same number.
+    late.timeline.clips[0].echo!.delay = early.timeline.clips[0].echo!.delay
+    const tail = (moved: boolean) => {
+      const r = new SetRenderer(moved ? early.timeline : late.timeline, () => reader(a))
+      const end = late.timeline.clips[0].end
+      const hops = Math.ceil((end + 2 * SR) / HOP)
+      const left = new Float32Array(HOP)
+      let energy = 0
+      for (let k = 0; k < hops; k++) {
+        if (moved && k === 500) r.update(late.timeline)
+        r.render(left, new Float32Array(HOP))
+        if (k * HOP > end + HOP) for (const v of left) energy += v * v
+      }
+      return 10 * Math.log10(energy + 1e-12)
+    }
+    expect(tail(false)).toBeGreaterThan(0)
+    expect(Math.abs(tail(true) - tail(false))).toBeLessThan(0.1)
+  })
+
   it('waits for a song that comes late, without a seam', () => {
-    const set = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [mix()])
+    const set = compileSet(
+      [
+        { id: 'a', analysis: aa },
+        { id: 'b', analysis: bb },
+      ],
+      [mix()],
+    )
     const sources: Record<string, Song> = { a, b }
     const chunk = 4
     /** The DJ's way of working: before each chunk it asks what it takes, and leaves the decks alone while something is missing. */
@@ -164,7 +262,13 @@ describe('rendering a set', () => {
   })
 
   it('says where it is and what it needs right after a jump, the run-up included', () => {
-    const set = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [mix()])
+    const set = compileSet(
+      [
+        { id: 'a', analysis: aa },
+        { id: 'b', analysis: bb },
+      ],
+      [mix()],
+    )
     const sources: Record<string, Song> = { a, b }
     const r = new SetRenderer(set.timeline, (id) => (id === 'b' ? null : reader(sources[id])))
     // A hair after the second song comes in: the run-up starts before it.
@@ -177,8 +281,20 @@ describe('rendering a set', () => {
   })
 
   it('can have its future changed while it plays, without touching what sounds', () => {
-    const one = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [mix()])
-    const two = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [mix({ outBeat: 72, beats: 16, swap: 8 })])
+    const one = compileSet(
+      [
+        { id: 'a', analysis: aa },
+        { id: 'b', analysis: bb },
+      ],
+      [mix()],
+    )
+    const two = compileSet(
+      [
+        { id: 'a', analysis: aa },
+        { id: 'b', analysis: bb },
+      ],
+      [mix({ outBeat: 72, beats: 16, swap: 8 })],
+    )
     const sources: Record<string, Song> = { a, b }
     const play = (change: boolean) => {
       const r = new SetRenderer(one.timeline, (id) => reader(sources[id]))
@@ -195,6 +311,67 @@ describe('rendering a set', () => {
     const until = Math.min(same.length - HOP, one.spans[1].enters - 4 * HOP, two.spans[1].enters - 4 * HOP)
     expect(until).toBeGreaterThan(1000 * HOP + SR)
     for (let i = 0; i < until; i += 7) expect(Math.abs(same[i] - changed[i])).toBeLessThan(1e-6)
+  })
+})
+
+describe('planning again while it plays', () => {
+  it('never touches what is sounding, whenever it happens and whatever is asked', () => {
+    const c = playSong({
+      bpm: 94,
+      seed: 12,
+      root: 7,
+      arrangement: [
+        ['intro', 8],
+        ['chorus', 16],
+        ['outro', 8],
+      ],
+    })
+    const known = { a: aa, b: bb, c: analysisOf(c) }
+    const sources: Record<string, Song> = { a, b, c }
+    const random = rng(2027)
+    const pick = (n: number) => Math.floor(random() * n)
+    let inMix = 0
+    let changed = 0
+    for (let n = 0; n < 40; n++) {
+      const dj = new Director()
+      for (const [id, x] of Object.entries(known)) dj.learn(id, x)
+      dj.setOrder(['a', 'b', 'c'])
+      dj.setTaste({ stay: 30 + 30 * pick(3), style: n % 3 === 0 ? STYLES[pick(5)] : undefined })
+      const before = dj.direct(0)
+      const { spans, timeline } = before.set
+      // Half of the times, right in the middle of a change.
+      const [x, y] = n % 2 ? [spans[1].enters, spans[1].alone] : [SR, timeline.length - 10 * SR]
+      const decks = [0, 1].map(() => new SetRenderer(timeline, (id) => reader(sources[id])))
+      const [left, right] = [new Float32Array(HOP), new Float32Array(HOP)]
+      const other = new Float32Array(HOP)
+      const from = Math.max(0, x + random() * (y - x) - SR)
+      for (const r of decks) {
+        r.seek(from)
+        for (let k = 0; k < SR / HOP; k++) r.render(left, right)
+      }
+      const now = decks[0].position
+      if (now >= spans[1].enters && now < spans[1].alone) inMix++
+      const what = pick(4)
+      if (what === 0) dj.setTaste({ stay: 45, style: STYLES[pick(5)] })
+      else if (what === 1) dj.setOrder(now < spans[1].enters - 2 * SR ? ['a', 'c', 'b'] : ['a', 'b'])
+      else if (what === 2) dj.mixNow(now)
+      else dj.wish('b', 'c', { fixed: dj.others(1)[0]?.transition })
+      const after = dj.direct(now)
+      decks[1].update(after.set.timeline)
+      // Both sets are the same up to the first change that is not; an echo opens a beat before its cut.
+      const i = before.transitions.findIndex((t, k) => after.transitions[k] !== t)
+      if (i >= 0) changed++
+      const same = i < 0 ? Infinity : Math.min(before.set.spans[i + 1].enters, after.set.spans[i + 1]?.enters ?? Infinity) - 0.8 * SR
+      for (let k = 0; k < (2 * SR) / HOP && decks[0].position + HOP < same; k++) {
+        decks[0].render(left, right)
+        decks[1].render(other, right)
+        let off = 0
+        for (let j = 0; j < HOP; j++) off = Math.max(off, Math.abs(other[j] - left[j]))
+        expect(off, `moment ${n}, hop ${k}`).toBe(0)
+      }
+    }
+    expect(inMix).toBeGreaterThan(12)
+    expect(changed).toBeGreaterThan(20)
   })
 })
 

@@ -1,11 +1,9 @@
 import type { Analysis, AnalysisStep } from '../../core/analysis/analyze.ts'
 
-export interface ToEar {
-  type: 'listen'
-  job: number
-  left: Float32Array<ArrayBuffer>
-  right: Float32Array<ArrayBuffer>
-}
+export type ToEar =
+  | { type: 'listen'; job: number; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer> }
+  /** Nobody wants to know any more. */
+  | { type: 'cancel'; job: number }
 
 export type FromEar =
   /** First, and quickly: enough to start playing it. */

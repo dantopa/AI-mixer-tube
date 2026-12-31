@@ -109,7 +109,9 @@ export class SourceLibrary implements Library, LibraryExtras {
     // Order of discovery: what is on the screen never moves under the finger that is about to touch it.
     const found = new Set(catalogue.find(text, FOUND_HERE).map((r) => r.id))
     const failed: Finding['failed'] = []
-    const asked = registry.list().filter(({ connector: c }) => c.capabilities.search && c.search && registry.isOn(c.id) && c.status().state === 'ready')
+    const asked = registry
+      .list()
+      .filter(({ connector: c }) => c.capabilities.search && c.search && registry.isOn(c.id) && c.status().state === 'ready')
     const waiting = new Set(asked.map(({ connector }) => connector.name))
     const report = () => onFinding({ tunes: [...found].flatMap((id) => this.tune(id) ?? []), waiting: [...waiting], failed: [...failed] })
     report()
@@ -247,7 +249,10 @@ export class SourceLibrary implements Library, LibraryExtras {
     const { registry, scanner, store } = this.p
     if (!registry.get(source)?.plugin) return
     scanner.set(source, false)
-    await registry.get(source)!.connector.disconnect().catch(() => {})
+    await registry
+      .get(source)!
+      .connector.disconnect()
+      .catch(() => {})
     registry.remove(source)
     store.remove('plugins', source)
   }
@@ -374,7 +379,9 @@ export class SourceLibrary implements Library, LibraryExtras {
     const question = opener.question(r, 'deck')
     const deck = resolve(question)
     const listen = resolve({ ...question, mode: 'listen' })
-    const sources = new Set([...deck.candidates, ...listen.candidates, ...listen.refused, ...catalogue.linksOf(r.id)].map((x) => x.sourceId))
+    const sources = new Set(
+      [...deck.candidates, ...listen.candidates, ...listen.refused, ...catalogue.linksOf(r.id)].map((x) => x.sourceId),
+    )
     return [...sources].flatMap((source): Offer[] => {
       const connector = registry.get(source)?.connector
       if (!connector) return []
@@ -383,7 +390,16 @@ export class SourceLibrary implements Library, LibraryExtras {
       const available = listen.candidates.some(from)
       const reason = mixable ? undefined : (deck.refused.find(from) ?? listen.refused.find(from))?.reason
       const chosenFor = SCOPES.find((s) => question.chosen[s] === source)
-      return [{ source, name: connector.name, available, mixable, ...(reason && { why: refusedWords(reason) }), ...(chosenFor && { chosenFor }) }]
+      return [
+        {
+          source,
+          name: connector.name,
+          available,
+          mixable,
+          ...(reason && { why: refusedWords(reason) }),
+          ...(chosenFor && { chosenFor }),
+        },
+      ]
     })
   }
 
@@ -415,4 +431,3 @@ function detailOf(s: ConnectionStatus): string | undefined {
 }
 
 const defined = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
-

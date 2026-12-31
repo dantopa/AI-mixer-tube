@@ -32,7 +32,14 @@ export function teethOf(a: Analysis, wave: Uint8Array): Uint8Array {
  * Calls [tooth] for every tooth of a clip between two set frames, left to right: its set frame, how many frames it lasts,
  * and which one it is in the song. [every] = 2 joins them in pairs, for small screens.
  */
-export function eachTooth(clip: Clip, a: Analysis, from: number, to: number, every: number, tooth: (at: number, length: number, index: number) => void): void {
+export function eachTooth(
+  clip: Clip,
+  a: Analysis,
+  from: number,
+  to: number,
+  every: number,
+  tooth: (at: number, length: number, index: number) => void,
+): void {
   for (const seg of clip.segments) {
     if (seg.at + seg.length <= from) continue
     if (seg.at >= to) break

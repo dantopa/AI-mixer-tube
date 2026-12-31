@@ -2,7 +2,19 @@
  * Where the catalogue is written down. It is not a cache: it holds what the person corrected and chose, so unlike the
  * engine's drawers it says so when something could not be saved.
  */
-export const TABLES = ['artists', 'albums', 'recordings', 'links', 'measures', 'choices', 'scans', 'settings', 'plugins', 'files', 'covers'] as const
+export const TABLES = [
+  'artists',
+  'albums',
+  'recordings',
+  'links',
+  'measures',
+  'choices',
+  'scans',
+  'settings',
+  'plugins',
+  'files',
+  'covers',
+] as const
 export type Table = (typeof TABLES)[number]
 
 export interface Store {
@@ -126,7 +138,11 @@ export class IndexedStore extends Gathering {
   }
 
   /** Runs [f] in one transaction, and once more on a new connection if the browser had dropped the old one (phones do). */
-  private async within<R>(tables: Table | Table[], mode: IDBTransactionMode, f: (stores: (t: Table) => IDBObjectStore) => Promise<R>): Promise<R> {
+  private async within<R>(
+    tables: Table | Table[],
+    mode: IDBTransactionMode,
+    f: (stores: (t: Table) => IDBObjectStore) => Promise<R>,
+  ): Promise<R> {
     for (let again = false; ; again = true) {
       try {
         const db = await (this.database ??= this.open())

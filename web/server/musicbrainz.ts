@@ -8,9 +8,13 @@ const MOST_WORDS = 12
 
 /** The question in MusicBrainz's words: a path and its parameters, from the address of its API. */
 export function addressOf(q: Question): string {
-  if (q.by === 'mbid') return `recording/${q.mbid}?${new URLSearchParams({ inc: 'artist-credits isrcs releases release-groups', fmt: 'json' })}`
+  if (q.by === 'mbid')
+    return `recording/${q.mbid}?${new URLSearchParams({ inc: 'artist-credits isrcs releases release-groups', fmt: 'json' })}`
   // An ISRC could be looked up too, but only the search tells the albums in the same answer.
-  const query = q.by === 'isrc' ? `isrc:${q.isrc}` : [clause('recording', q.title, 'AND'), clause('artist', q.artist, 'OR')].filter(Boolean).join(' AND ')
+  const query =
+    q.by === 'isrc'
+      ? `isrc:${q.isrc}`
+      : [clause('recording', q.title, 'AND'), clause('artist', q.artist, 'OR')].filter(Boolean).join(' AND ')
   return `recording?${new URLSearchParams({ query, limit: String(MOST_FOUND), fmt: 'json' })}`
 }
 
@@ -48,7 +52,9 @@ function readRecording(r: Row): OfficialRecording {
       return { mbid: text(artist.id), name: text(artist.name) }
     }),
     ...(typeof r.length === 'number' && { durationSec: r.length / 1000 }),
-    isrcs: (Array.isArray(r.isrcs) ? r.isrcs : []).map((i: unknown) => text(typeof i === 'object' ? (i as Row | null)?.id : i)).filter(Boolean),
+    isrcs: (Array.isArray(r.isrcs) ? r.isrcs : [])
+      .map((i: unknown) => text(typeof i === 'object' ? (i as Row | null)?.id : i))
+      .filter(Boolean),
     ...(album && { album }),
   }
 }
@@ -63,7 +69,12 @@ function bestAlbum(releases: Row[]): OfficialRecording['album'] {
     const own = !(Array.isArray(group['secondary-types']) && group['secondary-types'].includes('Compilation'))
     const official = release.status === undefined || release.status === 'Official'
     const rank = (official ? 0 : 4) + (own ? 0 : 2) + (group['primary-type'] === 'Album' ? 0 : 1)
-    return [{ album: { mbid, title: text(group.title) || text(release.title), ...(year && { year }) }, order: rank * 10_000 + (year ?? 9999) }]
+    return [
+      {
+        album: { mbid, title: text(group.title) || text(release.title), ...(year && { year }) },
+        order: rank * 10_000 + (year ?? 9999),
+      },
+    ]
   })
   return ranked.sort((a, b) => a.order - b.order)[0]?.album
 }

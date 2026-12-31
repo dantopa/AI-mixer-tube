@@ -28,7 +28,9 @@ interface State {
 
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
-    return new URL(request.url).pathname.startsWith('/api/') ? env.MUSICBRAINZ.getByName('everybody').fetch(request) : env.ASSETS.fetch(request)
+    return new URL(request.url).pathname.startsWith('/api/')
+      ? env.MUSICBRAINZ.getByName('everybody').fetch(request)
+      : env.ASSETS.fetch(request)
   },
 }
 

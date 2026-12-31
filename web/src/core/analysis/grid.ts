@@ -77,11 +77,23 @@ function hypotheses(beatTimes: number[], barTimes: number[]): number[] {
     if (period < MIN_PERIOD || period > MAX_PERIOD) return
     // 1.5 % wide bins on a logarithmic axis, shared with the neighbours.
     const bin = Math.round(Math.log(period) / 0.015)
-    for (const [k, w] of [[-1, 0.5], [0, 1], [1, 0.5]]) votes.set(bin + k, (votes.get(bin + k) ?? 0) + w * weight)
+    for (const [k, w] of [
+      [-1, 0.5],
+      [0, 1],
+      [1, 0.5],
+    ])
+      votes.set(bin + k, (votes.get(bin + k) ?? 0) + w * weight)
   }
   for (let i = 1; i < beatTimes.length; i++) {
     const d = beatTimes[i] - beatTimes[i - 1]
-    for (const [ratio, w] of [[1, 1], [2, 0.3], [0.5, 0.3], [1.5, 0.35], [2 / 3, 0.35]]) vote(d * ratio, w)
+    for (const [ratio, w] of [
+      [1, 1],
+      [2, 0.3],
+      [0.5, 0.3],
+      [1.5, 0.35],
+      [2 / 3, 0.35],
+    ])
+      vote(d * ratio, w)
   }
   for (let i = 1; i < barTimes.length; i++) {
     const d = barTimes[i] - barTimes[i - 1]
@@ -111,7 +123,7 @@ function tempoRuns(beats: Float64Array): { period: number; seconds: number }[] {
   const gaps = Array.from(beats.subarray(1), (t, i) => t - beats[i])
   const local = gaps.map((_, i) => median(gaps.slice(Math.max(0, i - 3), i + 4)))
   const runs: { period: number; seconds: number }[] = []
-  for (let i = 0; i < gaps.length; ) {
+  for (let i = 0; i < gaps.length;) {
     let j = i + 1
     while (j < gaps.length && Math.abs(local[j] / local[j - 1] - 1) < 0.06) j++
     runs.push({ period: median(gaps.slice(i, j)), seconds: beats[j] - beats[i] })

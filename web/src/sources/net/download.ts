@@ -30,7 +30,10 @@ export interface DownloadOptions {
 }
 
 /** All the bytes at [url]. Errors name the host and nothing else: addresses may carry somebody's credentials. */
-export async function download(url: string, { signal, headers, onProgress, sizeBytes, fetch = globalThis.fetch, patienceMs }: DownloadOptions = {}): Promise<Blob> {
+export async function download(
+  url: string,
+  { signal, headers, onProgress, sizeBytes, fetch = globalThis.fetch, patienceMs }: DownloadOptions = {},
+): Promise<Blob> {
   const { host } = new URL(url, globalThis.location?.href)
   const wait = impatient(signal, patienceMs)
   try {

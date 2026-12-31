@@ -1,0 +1,151 @@
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
+import type { Browser, Page } from 'playwright-core'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Booth } from '../../src/app/booth.ts'
+import { playSong } from '../fixtures/band.ts'
+import { serve, Stage, wavFile } from './stage.ts'
+
+declare global {
+  interface Window {
+    booth: Booth
+  }
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
+}
+
+/** The plainest static host there is: files and their type, no other header but how long to keep them. */
+async function host(folder: () => string, maxAge = 0) {
+  const server = http.createServer((q, r) => {
+    const path = decodeURIComponent(q.url!.split('?')[0])
+    const file = join(folder(), path.endsWith('/') ? `${path}index.html` : path)
+    if (!existsSync(file) || !statSync(file).isFile()) return void r.writeHead(404).end()
+    r.writeHead(200, {
+      'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+      'cache-control': maxAge ? `max-age=${maxAge}` : 'no-cache',
+    }).end(readFileSync(file))
+  })
+  await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening))
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
+
+/** Until the browser has kept the whole app. */
+const kept = (page: Page) =>
+  page.evaluate(async () => {
+    const { active, waiting, installing } = await navigator.serviceWorker.ready
+    const worker = active ?? waiting ?? installing!
+    if (worker.state !== 'activated')
+      await new Promise<void>((done) => worker.addEventListener('statechange', () => worker.state === 'activated' && done()))
+  })
+
+let app: { url: string; browser: Browser; stop: () => Promise<void> }
+beforeAll(async () => {
+  // Builds it, too.
+  app = await serve()
+})
+afterAll(() => app?.stop())
+
+describe('on any host', () => {
+  it('works on the first visit and on the next ones without a single special header', async () => {
+    const plain = await host(() => 'dist')
+    try {
+      const stage = await Stage.open(app.browser, plain.url)
+      const { page } = stage
+      const song = wavFile(
+        'sola.wav',
+        playSong({
+          bpm: 95,
+          seed: 9,
+          arrangement: [
+            ['intro', 8],
+            ['chorus', 8],
+          ],
+        }),
+      )
+      const plays = async () => {
+        await stage.choose([song])
+        await page.getByRole('button', { name: 'Play', exact: true }).click()
+        await page.waitForFunction(() => window.booth.heard() > 44_100 && window.booth.analysisOf(window.booth.songs.value[0].id), null, {
+          timeout: 45_000,
+        })
+      }
+      expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
+      await plays()
+      await kept(page)
+      // From now on it is the kept copy that opens, isolated by itself: its threads have to start as well.
+      await page.evaluate(() => window.booth.clear())
+      await page.waitForTimeout(600)
+      await page.reload()
+      expect(await page.evaluate(() => crossOriginIsolated)).toBe(true)
+      await plays()
+      expect(stage.complaints).toEqual([])
+      await stage.close()
+    } finally {
+      plain.close()
+    }
+  }, 90_000)
+
+  it('opens after an update, even if the browser still holds the page of the old one', async () => {
+    const [one, two] = [mkdtempSync(join(tmpdir(), 'bagracho-v1-')), mkdtempSync(join(tmpdir(), 'bagracho-v2-'))]
+    for (const folder of [one, two]) cpSync('dist', folder, { recursive: true })
+    // The second is the same app with another name for its main script, as any change in the code gives it.
+    const main = readdirSync(join(two, 'assets')).find((f) => /^index-.*\.js$/.test(f))!
+    const renamed = main.replace(/-[^-]{8}\.js$/, '-NEWNEW22.js')
+    renameSync(join(two, 'assets', main), join(two, 'assets', renamed))
+    for (const file of ['index.html', 'sw.js']) {
+      const text = readFileSync(join(two, file), 'utf8').replaceAll(main, renamed)
+      writeFileSync(join(two, file), text.replace(/VERSION = "[^"]+"/, 'VERSION = "the next one"'))
+    }
+    let folder = one
+    const slow = await host(() => folder, 600)
+    try {
+      const context = await app.browser.newContext()
+      let page = await context.newPage()
+      await page.goto(slow.url)
+      await page.waitForFunction(() => window.booth)
+      await kept(page)
+      folder = two
+      await page.reload()
+      await page.waitForFunction(() => window.booth)
+      await page.evaluate(async () => {
+        const registration = (await navigator.serviceWorker.getRegistration())!
+        await registration.update()
+        while (!registration.waiting) await new Promise((r) => setTimeout(r, 50))
+      })
+      await page.close()
+      // By the next visit the browser's own cache has expired.
+      page = await context.newPage()
+      const devtools = await context.newCDPSession(page)
+      await devtools.send('Network.clearBrowserCache')
+      const missing: string[] = []
+      page.on('response', (r) => r.status() >= 400 && missing.push(r.url()))
+      await page.goto(slow.url)
+      await page.waitForFunction(() => window.booth, null, { timeout: 8000 })
+      expect(await page.locator('script[type=module]').getAttribute('src')).toContain(renamed)
+      expect(missing).toEqual([])
+      await context.close()
+    } finally {
+      slow.close()
+    }
+  })
+})

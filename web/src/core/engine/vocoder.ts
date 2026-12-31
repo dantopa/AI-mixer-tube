@@ -219,7 +219,8 @@ function reference(re: Float32Array, im: Float32Array, outRe: Float32Array, outI
   }
 }
 
-const around = (re: Float32Array, im: Float32Array, b: number) => (b > 0 ? re[b - 1] * re[b - 1] + im[b - 1] * im[b - 1] : 0) + (b < BINS - 1 ? re[b + 1] * re[b + 1] + im[b + 1] * im[b + 1] : 0)
+const around = (re: Float32Array, im: Float32Array, b: number) =>
+  (b > 0 ? re[b - 1] * re[b - 1] + im[b - 1] * im[b - 1] : 0) + (b < BINS - 1 ? re[b + 1] * re[b + 1] + im[b + 1] * im[b + 1] : 0)
 
 /** First bin from [from] on that towers over its two neighbours on each side; [BINS] when there is none. */
 function nextPeak(e: Float32Array, from: number): number {

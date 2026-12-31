@@ -7,11 +7,17 @@ import { openLibrary } from './sources/index.ts'
 import { App } from './ui/App.tsx'
 import './ui/app.css'
 
-const booth = new Booth(await openLibrary())
-Object.assign(window, { booth })
-await booth.restore()
-lockScreen(booth, new URL('icon-512.png', document.baseURI).href)
-render(<App booth={booth} tape={new Tape(booth)} listener={new Listener(booth)} />, document.getElementById('app')!)
+/** A function, and not awaits at the top of the module: Safari before 27 runs whatever imports it without waiting for them. */
+async function start(): Promise<void> {
+  const booth = new Booth(await openLibrary())
+  Object.assign(window, { booth })
+  await booth.restore()
+  lockScreen(booth, new URL('icon-512.png', document.baseURI).href)
+  render(<App booth={booth} tape={new Tape(booth)} listener={new Listener(booth)} />, document.getElementById('app')!)
+}
+
+// If it cannot, index.html says so.
+void start()
 
 // After everything else, so that keeping the app does not compete with starting it. Not inside somebody else's page: there is
 // nothing to install there, and most frames do not allow it.

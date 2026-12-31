@@ -11,7 +11,8 @@
     "typecheck": "tsc && tsc -p tsconfig.node.json && tsc -p plugins && tsc -p server",
     "test": "vitest run --project unit",
     "test:watch": "vitest --project unit",
-    "e2e": "vitest run --project e2e"
+    "e2e": "vitest run --project e2e",
+    "format": "prettier --write ."
   },
   "dependencies": {
     "@mediabunny/mp3-encoder": "^1.66.8",
@@ -25,6 +26,7 @@
     "@types/node": "^26.6.12",
     "onnxruntime-node": "^1.31.1",
     "playwright-core": "^1.63.0",
+    "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

@@ -82,6 +82,9 @@ export class Keeper {
       await this.shelf.remove(old).catch(() => {})
     }
     // Not being able to keep a copy is no reason to complain: the source still has the song.
-    await this.shelf.write(audio, blob).then(() => this.disk.set(audio, blob.size), () => {})
+    await this.shelf.write(audio, blob).then(
+      () => this.disk.set(audio, blob.size),
+      () => {},
+    )
   }
 }

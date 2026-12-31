@@ -16,14 +16,24 @@ const cassettes: SourceConnector = {
   status: () => ({ state: 'ready' }),
   connect: async () => ({ state: 'ready' }),
   disconnect: async () => {},
-  search: async () => ({ tracks: [{ id: 'lado-b/3', title: 'Cumbia sobre el río (rebajada)', artists: ['Celso Piña'], durationSec: 311, playable: true }] }),
+  search: async () => ({
+    tracks: [{ id: 'lado-b/3', title: 'Cumbia sobre el río (rebajada)', artists: ['Celso Piña'], durationSec: 311, playable: true }],
+  }),
   getPlayable: async (id) => ({ kind: 'blob', blob: new Blob([`tape ${id}`]), mimeType: 'audio/mpeg' }),
 }
 
 describe('a source nobody had heard of', () => {
   it('is listed, searched, chosen, put in order and played without touching anything else', async () => {
     const { library } = await world([new Fake('a'), cassettes])
-    expect(library.sources().find((s) => s.id === 'cassettes')).toMatchObject({ name: 'Los casetes del tío', blurb: 'Una caja de zapatos llena de joyas.', state: 'ready', enabled: true, searches: true, mixes: true, plugin: false })
+    expect(library.sources().find((s) => s.id === 'cassettes')).toMatchObject({
+      name: 'Los casetes del tío',
+      blurb: 'Una caja de zapatos llena de joyas.',
+      state: 'ready',
+      enabled: true,
+      searches: true,
+      mixes: true,
+      plugin: false,
+    })
     let id = ''
     await library.search('rio', new AbortController().signal, (f) => (id = f.tunes[0]?.id ?? id))
     expect(library.tune(id)).toMatchObject({ title: 'Cumbia sobre el río', version: 'rebajada', artist: 'Celso Piña' })

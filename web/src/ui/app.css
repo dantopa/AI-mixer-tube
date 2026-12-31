@@ -28,7 +28,10 @@
   --side: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
   --dock: calc(118px + env(safe-area-inset-bottom));
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  font: 400 16px/1.45 'Archivo Variable', system-ui, sans-serif;
+  font:
+    400 16px/1.45 'Archivo Variable',
+    system-ui,
+    sans-serif;
   color: var(--cream);
   background: var(--night);
   -webkit-text-size-adjust: 100%;

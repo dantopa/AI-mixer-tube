@@ -38,21 +38,48 @@ describe('the addresses a plugin may talk to', () => {
     expect(originOf('http://localhost:4533/rest')).toBe('http://localhost:4533')
     expect(originOf('http://192.168.0.10:4533')).toBeNull()
     expect(originOf('http://192.168.0.10:4533', true)).toBe('http://192.168.0.10:4533')
-    for (const bad of ['https://*.ejemplo.com', 'https://*', 'ejemplo.com', 'ftp://ejemplo.com', 'https://yo:clave@ejemplo.com', 'https://[::1]', 'javascript:alert(1)', 'https:', "https://a.com;script-src 'unsafe-inline'", '']) {
+    for (const bad of [
+      'https://*.ejemplo.com',
+      'https://*',
+      'ejemplo.com',
+      'ftp://ejemplo.com',
+      'https://yo:clave@ejemplo.com',
+      'https://[::1]',
+      'javascript:alert(1)',
+      'https:',
+      "https://a.com;script-src 'unsafe-inline'",
+      '',
+    ]) {
       expect(originOf(bad, true), bad).toBeNull()
     }
   })
 
   it('do not stretch to their neighbours', () => {
     expect(allows(HOSTS, 'https://musica.casa.ar/rest/stream?id=1')).toBe(true)
-    for (const other of ['https://musica.casa.ar.malo.com/x', 'https://casa.ar/', 'http://musica.casa.ar/', 'https://musica.casa.ar:8443/', 'https://musica.casa.ar@malo.com/', '//musica.casa.ar/']) {
+    for (const other of [
+      'https://musica.casa.ar.malo.com/x',
+      'https://casa.ar/',
+      'http://musica.casa.ar/',
+      'https://musica.casa.ar:8443/',
+      'https://musica.casa.ar@malo.com/',
+      '//musica.casa.ar/',
+    ]) {
       expect(allows(HOSTS, other), other).toBe(false)
     }
   })
 
   it('are told apart when they are at home', () => {
-    for (const home of ['http://nas:4533', 'http://192.168.1.4', 'http://10.0.0.2', 'http://172.20.0.1', 'https://musica.local', 'http://localhost:3000']) expect(isAtHome(home), home).toBe(true)
-    for (const away of ['https://ejemplo.com', 'http://172.40.0.1', 'https://10.ejemplo.com', 'http://192.169.0.1']) expect(isAtHome(away), away).toBe(false)
+    for (const home of [
+      'http://nas:4533',
+      'http://192.168.1.4',
+      'http://10.0.0.2',
+      'http://172.20.0.1',
+      'https://musica.local',
+      'http://localhost:3000',
+    ])
+      expect(isAtHome(home), home).toBe(true)
+    for (const away of ['https://ejemplo.com', 'http://172.40.0.1', 'https://10.ejemplo.com', 'http://192.169.0.1'])
+      expect(isAtHome(away), away).toBe(false)
   })
 })
 
@@ -87,7 +114,14 @@ describe('the manifest', () => {
     expect(refuse({ hosts: ['http://ejemplo.com'] })).toContain('http://ejemplo.com')
     expect(refuse({ capabilities: { canMix: true } })).toContain('no busca ni trae')
     expect(refuse({ capabilities: { search: 'yes' } })).toContain('capabilities.search')
-    expect(refuse({ settings: [{ key: 'a', label: 'A' }, { key: 'a', label: 'B' }] })).toContain('«settings»')
+    expect(
+      refuse({
+        settings: [
+          { key: 'a', label: 'A' },
+          { key: 'a', label: 'B' },
+        ],
+      }),
+    ).toContain('«settings»')
     expect(() => readManifest('hola')).toThrow('no hay un plugin')
   })
 })
@@ -113,7 +147,16 @@ describe('what a plugin answers', () => {
       },
       HOSTS,
     )
-    expect(track).toEqual({ id: '1', title: 'Muchacha triste', artists: ['Los Fantasmas del Caribe'], playable: true, durationSec: 236, key: { tonic: 9, mode: 'minor' }, isrc: 'VE-A02-04-00001', credit: { text: 'Alguien' } })
+    expect(track).toEqual({
+      id: '1',
+      title: 'Muchacha triste',
+      artists: ['Los Fantasmas del Caribe'],
+      playable: true,
+      durationSec: 236,
+      key: { tonic: 9, mode: 'minor' },
+      isrc: 'VE-A02-04-00001',
+      credit: { text: 'Alguien' },
+    })
   })
 
   it('may show covers from its hosts, or drawn in the answer itself', () => {
@@ -125,15 +168,32 @@ describe('what a plugin answers', () => {
   })
 
   it('leaves out songs without a name, and refuses pages that are not pages', () => {
-    expect(readSearchPage({ tracks: [song, { id: '2' }, null, 'x', { ...song, id: '' }], next: '50' }, HOSTS)).toEqual({ tracks: [{ ...song, playable: true }], next: '50' })
+    expect(readSearchPage({ tracks: [song, { id: '2' }, null, 'x', { ...song, id: '' }], next: '50' }, HOSTS)).toEqual({
+      tracks: [{ ...song, playable: true }],
+      next: '50',
+    })
     expect(readScanPage({ tracks: [], total: 12 }, HOSTS)).toEqual({ tracks: [], total: 12 })
-    for (const bad of [null, [], 'x', {}, { tracks: 'x' }, { tracks: [], next: 5 }]) expect(() => readSearchPage(bad, HOSTS), JSON.stringify(bad)).toThrow(SourceError)
+    for (const bad of [null, [], 'x', {}, { tracks: 'x' }, { tracks: [], next: 5 }])
+      expect(() => readSearchPage(bad, HOSTS), JSON.stringify(bad)).toThrow(SourceError)
   })
 
   it('cannot send the app anywhere the plugin itself may not go', () => {
     const mimeType = 'audio/mpeg'
-    expect(readPlayable({ kind: 'audio', url: 'https://musica.casa.ar/a.mp3', mimeType, expiresAt: 5 }, HOSTS)).toEqual({ kind: 'audio', url: 'https://musica.casa.ar/a.mp3', mimeType, expiresAt: 5 })
-    for (const url of ['https://malo.com/?clave=1234', 'http://192.168.0.1/apagar', 'file:///etc/passwd', 'data:audio/mpeg;base64,AAAA', 'blob:null/1', '/api/algo', 5]) {
+    expect(readPlayable({ kind: 'audio', url: 'https://musica.casa.ar/a.mp3', mimeType, expiresAt: 5 }, HOSTS)).toEqual({
+      kind: 'audio',
+      url: 'https://musica.casa.ar/a.mp3',
+      mimeType,
+      expiresAt: 5,
+    })
+    for (const url of [
+      'https://malo.com/?clave=1234',
+      'http://192.168.0.1/apagar',
+      'file:///etc/passwd',
+      'data:audio/mpeg;base64,AAAA',
+      'blob:null/1',
+      '/api/algo',
+      5,
+    ]) {
       expect(() => readPlayable({ kind: 'audio', url, mimeType }, HOSTS), String(url)).toThrow('nobody approved')
     }
     expect(() => readPlayable({ kind: 'audio', url: 'https://musica.casa.ar/a', mimeType: 'text/html' }, HOSTS)).toThrow('without a type')
@@ -149,7 +209,10 @@ describe('what a plugin answers', () => {
 })
 
 /** Something at the other end of the line that behaves as told. Says `probed` and `loaded` by itself unless [cage] is given. */
-function pretend(answer: (m: Extract<ToPlugin, { type: 'call' }>, say: (m: unknown) => void) => void, cage: { probed?: object; loaded?: object } = {}) {
+function pretend(
+  answer: (m: Extract<ToPlugin, { type: 'call' }>, say: (m: unknown) => void) => void,
+  cage: { probed?: object; loaded?: object } = {},
+) {
   const heard: ToPlugin[] = []
   const lives = { started: 0, killed: 0 }
   const open: OpenLine = (_, onMessage) => {
@@ -194,21 +257,40 @@ beforeAll(async () => {
 })
 
 const search = (c: SourceConnector, signal?: AbortSignal) => c.search!({ text: 'cumbia' }, signal)
-const failing = (work: Promise<unknown>) => work.then(() => 'worked', (e: unknown) => (e instanceof SourceError ? e.code : String(e)))
+const failing = (work: Promise<unknown>) =>
+  work.then(
+    () => 'worked',
+    (e: unknown) => (e instanceof SourceError ? e.code : String(e)),
+  )
 /** Waits for something to happen, however busy the machine is. */
 const until = (fact: () => boolean) => vi.waitFor(() => expect(fact()).toBe(true), { timeout: 5000, interval: 5 })
 
 describe('a plugin as a source', () => {
   it('answers like any other, and gets its settings but nothing else', async () => {
-    const { open, heard } = pretend((m, say) => say({ type: 'answer', call: m.call, value: { tracks: [{ id: '1', title: `Encontré ${(m.args[0] as { text: string }).text}` }] } }))
+    const { open, heard } = pretend((m, say) =>
+      say({
+        type: 'answer',
+        call: m.call,
+        value: { tracks: [{ id: '1', title: `Encontré ${(m.args[0] as { text: string }).text}` }] },
+      }),
+    )
     const c = launchPlugin(installed, open, LIMITS)
     expect(c.id).toBe('plugin.nas')
     expect((await search(c)).tracks[0].title).toBe('Encontré cumbia')
-    expect(heard.find((m) => m.type === 'load')).toEqual({ type: 'load', code: CODE, settings: { server: 'https://musica.casa.ar', password: 'sésamo' } })
+    expect(heard.find((m) => m.type === 'load')).toEqual({
+      type: 'load',
+      code: CODE,
+      settings: { server: 'https://musica.casa.ar', password: 'sésamo' },
+    })
   })
 
   it('may be mixed only when it asks and the person agreed', () => {
-    const mix = (asks: boolean, granted: boolean) => launchPlugin({ ...installed, manifest: { ...installed.manifest, capabilities: { ...installed.manifest.capabilities, canMix: asks } }, granted: { ...installed.granted, mix: granted } }).capabilities.canMix
+    const mix = (asks: boolean, granted: boolean) =>
+      launchPlugin({
+        ...installed,
+        manifest: { ...installed.manifest, capabilities: { ...installed.manifest.capabilities, canMix: asks } },
+        granted: { ...installed.granted, mix: granted },
+      }).capabilities.canMix
     expect([mix(true, true), mix(true, false), mix(false, true)]).toEqual([true, false, false])
   })
 
@@ -223,7 +305,9 @@ describe('a plugin as a source', () => {
   })
 
   it('believes a browser that does not say why the request failed only if it works out here', async () => {
-    const { open, heard } = pretend((m, say) => say({ type: 'answer', call: m.call, value: { tracks: [] } }), { probed: { stopped: false } })
+    const { open, heard } = pretend((m, say) => say({ type: 'answer', call: m.call, value: { tracks: [] } }), {
+      probed: { stopped: false },
+    })
     const c = launchPlugin(installed, open, LIMITS)
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('Failed to fetch')
@@ -382,9 +466,17 @@ describe('a plugin as a source', () => {
     expect(await without.connect()).toEqual({ state: 'needs-setup', missing: 'Servidor' })
 
     const loaded = { methods: ['connect', 'search', 'getPlayable'] }
-    const ok = launchPlugin(installed, pretend((m, say) => say({ type: 'answer', call: m.call, value: { account: 'pato' } }), { loaded }).open, LIMITS)
+    const ok = launchPlugin(
+      installed,
+      pretend((m, say) => say({ type: 'answer', call: m.call, value: { account: 'pato' } }), { loaded }).open,
+      LIMITS,
+    )
     expect(await ok.connect()).toEqual({ state: 'ready', account: 'pato' })
-    const no = launchPlugin(installed, pretend((m, say) => say({ type: 'failure', call: m.call, code: 'unauthorised', detail: '' }), { loaded }).open, LIMITS)
+    const no = launchPlugin(
+      installed,
+      pretend((m, say) => say({ type: 'failure', call: m.call, code: 'unauthorised', detail: '' }), { loaded }).open,
+      LIMITS,
+    )
     expect(await no.connect()).toEqual({ state: 'failed', reason: expect.stringContaining('contraseña') })
     const broken = launchPlugin(installed, pretend(() => {}, { loaded: { type: 'refused', detail: 'SyntaxError' } }).open, LIMITS)
     expect(await broken.connect()).toMatchObject({ state: 'failed' })
@@ -397,7 +489,11 @@ describe('installing one', () => {
   let code = CODE
   beforeAll(async () => {
     site = http.createServer((q, r) => {
-      const files: Record<string, string> = { '/nas/plugin.json': JSON.stringify(written), '/nas/plugin.js': code, '/roto/plugin.json': '<html>' }
+      const files: Record<string, string> = {
+        '/nas/plugin.json': JSON.stringify(written),
+        '/nas/plugin.js': code,
+        '/roto/plugin.json': '<html>',
+      }
       const body = files[q.url!]
       r.writeHead(body === undefined ? 404 : 200, { 'access-control-allow-origin': '*' }).end(body)
     })
@@ -408,7 +504,13 @@ describe('installing one', () => {
 
   it('tells what it asks for without running it, and keeps the code that was seen', async () => {
     const offer = await inspectPlugin(` ${address}/nas/ `)
-    expect(offer).toMatchObject({ address: `${address}/nas/plugin.json`, name: 'Mi NAS', hosts: ['https://api.ejemplo.com'], wantsToMix: true, can: ['Buscar temas', 'Traer tu biblioteca entera'] })
+    expect(offer).toMatchObject({
+      address: `${address}/nas/plugin.json`,
+      name: 'Mi NAS',
+      hosts: ['https://api.ejemplo.com'],
+      wantsToMix: true,
+      can: ['Buscar temas', 'Traer tu biblioteca entera'],
+    })
     expect(offer.settings[0]).toEqual({ key: 'server', label: 'Servidor', secret: false, required: true })
     code = 'export default { malo: true }'
     const p = approvePlugin(offer, { mix: true, settings: { server: 'https://musica.casa.ar/navidrome', password: ' con espacios ' } })
@@ -442,11 +544,28 @@ it('the example in the guide for authors works as it is written', async () => {
   const guide = readFileSync(new URL('../../plugins/README.md', import.meta.url), 'utf8')
   const block = (language: string) => new RegExp('```' + language + '\\n([^`]*(?:`[^`]+`[^`]*)*?)```').exec(guide)![1]
   expect(readManifest(JSON.parse(block('json')))).toMatchObject({ id: 'mi-nas', settings: [{ key: 'server', address: true }] })
-  const { default: plugin } = (await import(/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(block('js'))}`)) as { default: Plugin }
+  const { default: plugin } = (await import(/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(block('js'))}`)) as {
+    default: Plugin
+  }
   vi.stubGlobal('fetch', async (url: string) => Response.json([{ archivo: 'a.mp3', titulo: url, artista: 'Pato' }]))
-  const context = { settings: { server: 'https://nas.casa' }, signal: new AbortController().signal, purpose: 'deck' as const, progress() {}, fail: () => new Error() }
+  const context = {
+    settings: { server: 'https://nas.casa' },
+    signal: new AbortController().signal,
+    purpose: 'deck' as const,
+    progress() {},
+    fail: () => new Error(),
+  }
   const { tracks } = await plugin.search!({ text: 'cumbia y más' }, context)
   vi.unstubAllGlobals()
-  expect(readTrack(tracks[0], ['https://nas.casa'])).toEqual({ id: 'a.mp3', title: 'https://nas.casa/buscar?q=cumbia%20y%20m%C3%A1s', artists: ['Pato'], playable: true })
-  expect(readPlayable(await plugin.getPlayable('a.mp3', context), ['https://nas.casa'])).toEqual({ kind: 'audio', url: 'https://nas.casa/a.mp3', mimeType: 'audio/mpeg' })
+  expect(readTrack(tracks[0], ['https://nas.casa'])).toEqual({
+    id: 'a.mp3',
+    title: 'https://nas.casa/buscar?q=cumbia%20y%20m%C3%A1s',
+    artists: ['Pato'],
+    playable: true,
+  })
+  expect(readPlayable(await plugin.getPlayable('a.mp3', context), ['https://nas.casa'])).toEqual({
+    kind: 'audio',
+    url: 'https://nas.casa/a.mp3',
+    mimeType: 'audio/mpeg',
+  })
 })

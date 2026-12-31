@@ -89,7 +89,13 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
       const moves = movesOf(t, clock)
       leaves = begins
       if (begins > alone) segments.push({ at: alone, length: begins - alone, from: source, span: begins - alone })
-      for (const [from, to, src] of outPattern(t)) segments.push({ at: clock.frame(from), length: clock.frame(to) - clock.frame(from), from: outAt(src), span: outAt(src + to - from) - outAt(src) })
+      for (const [from, to, src] of outPattern(t))
+        segments.push({
+          at: clock.frame(from),
+          length: clock.frame(to) - clock.frame(from),
+          from: outAt(src),
+          span: outAt(src + to - from) - outAt(src),
+        })
       end = Math.round(clock.frame(t.beats))
       knobs = { ...joined(entry.knobs, moves.out, begins) }
       echo = moves.echo
@@ -99,7 +105,8 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
       const first = inAt(0)
       const pickup = Math.min(PICKUP, Math.max(0, Math.floor(first)))
       const own: Segment[] = pickup > 0 ? [{ at: begins - pickup, length: pickup, from: first - pickup, span: pickup }] : []
-      for (let b = 0; b < t.beats; b++) own.push({ at: clock.frame(b), length: clock.frame(b + 1) - clock.frame(b), from: inAt(b), span: inAt(b + 1) - inAt(b) })
+      for (let b = 0; b < t.beats; b++)
+        own.push({ at: clock.frame(b), length: clock.frame(b + 1) - clock.frame(b), from: inAt(b), span: inAt(b + 1) - inAt(b) })
       alone = end
       source = Math.round(inAt(t.beats))
       entry = { segments: own, knobs: moves.in, start: begins - pickup }
@@ -149,7 +156,11 @@ function joined(entry: Partial<Knobs>, exit: Partial<Knobs>, from: number): Part
       continue
     }
     const before = a.points.filter((p) => p.at < from)
-    out[key] = new Curve([...before, { at: from - 1, value: a.value(from - 1), shape: 'line' }, ...b.points.map((p) => (p.at < from ? { ...p, at: from } : p))])
+    out[key] = new Curve([
+      ...before,
+      { at: from - 1, value: a.value(from - 1), shape: 'line' },
+      ...b.points.map((p) => (p.at < from ? { ...p, at: from } : p)),
+    ])
   }
   return out
 }

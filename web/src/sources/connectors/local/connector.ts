@@ -1,4 +1,12 @@
-import { CONTRACT_VERSION, type Capabilities, type ConnectionStatus, type Handover, type Playable, type SourceConnector, type SourceTrack } from '../../contract.ts'
+import {
+  CONTRACT_VERSION,
+  type Capabilities,
+  type ConnectionStatus,
+  type Handover,
+  type Playable,
+  type SourceConnector,
+  type SourceTrack,
+} from '../../contract.ts'
 import { SourceError } from '../../errors.ts'
 import { browserCanPlay, type CanPlay } from '../../media/formats.ts'
 import { pool } from '../../net/pool.ts'
@@ -30,7 +38,10 @@ export interface LocalFilesOptions {
   keepCover?: (picture: Blob) => Promise<string | undefined>
 }
 
-const TYPES = { 'audio/*': ['.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.aif', '.aiff'], 'video/mp4': ['.mp4', '.m4v', '.mov', '.webm'] } as const
+const TYPES = {
+  'audio/*': ['.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.aif', '.aiff'],
+  'video/mp4': ['.mp4', '.m4v', '.mov', '.webm'],
+} as const
 
 /** Files read at the same time: enough to keep the disk busy without filling a phone's memory. */
 const WIDTH = 4
@@ -86,7 +97,10 @@ export class LocalFiles implements SourceConnector {
     // Closing the page now would lose them.
     if (this.toCopy > 0) notes.push(`Copiando ${this.toCopy === 1 ? 'un tema' : `${this.toCopy} temas`} adentro de la app…`)
     if (this.used >= MB) notes.push(`Copias adentro de la app: ${roomWords(this.used)}.`)
-    if (this.homeless.size > 0) notes.push(`${this.homeless.size === 1 ? 'Un tema no entró y dura' : `${this.homeless.size} temas no entraron y duran`} hasta que cierres la página.`)
+    if (this.homeless.size > 0)
+      notes.push(
+        `${this.homeless.size === 1 ? 'Un tema no entró y dura' : `${this.homeless.size} temas no entraron y duran`} hasta que cierres la página.`,
+      )
     return { state: 'ready', ...(notes.length > 0 && { note: notes.join(' ') }) }
   }
 
@@ -180,7 +194,10 @@ export class LocalFiles implements SourceConnector {
     // The copy of a video is already only its audio.
     const copy = this.sizes.has(record.id) ? await this.copies?.read(record.id) : undefined
     if (copy) return { file: copy, whole: false }
-    throw new SourceError(record.handle ? 'unauthorised' : 'unavailable', record.handle ? 'the browser wants to ask again' : 'the page was closed since')
+    throw new SourceError(
+      record.handle ? 'unauthorised' : 'unavailable',
+      record.handle ? 'the browser wants to ask again' : 'the page was closed since',
+    )
   }
 
   private async adopt(all: { file: File; handle?: FileSystemFileHandle }[]): Promise<Handover> {
@@ -201,7 +218,14 @@ export class LocalFiles implements SourceConnector {
       if (handle) this.granted.add(id)
       this.remember(record)
       if (!handle && !this.sizes.has(id)) this.copy(record, file)
-      return { ...track, id, artworkUrl: picture && (await this.keepCover(picture).catch(() => undefined)), sizeBytes: file.size, mimeType, playable: true }
+      return {
+        ...track,
+        id,
+        artworkUrl: picture && (await this.keepCover(picture).catch(() => undefined)),
+        sizeBytes: file.size,
+        mimeType,
+        playable: true,
+      }
     })
     this.tell()
     return { tracks: tracks.filter((t) => t !== null), refused }
@@ -263,7 +287,9 @@ function chooseFiles(): Promise<File[]> {
   const input = document.createElement('input')
   input.type = 'file'
   input.multiple = true
-  input.accept = Object.entries(TYPES).flatMap(([type, extensions]) => [type, ...extensions]).join(',')
+  input.accept = Object.entries(TYPES)
+    .flatMap(([type, extensions]) => [type, ...extensions])
+    .join(',')
   input.hidden = true
   // Safari forgets a dialog whose input is not in the page.
   document.body.append(input)
@@ -274,4 +300,5 @@ function chooseFiles(): Promise<File[]> {
   }).finally(() => input.remove())
 }
 
-const roomWords = (bytes: number) => (bytes < 1000 * MB ? `${Math.round(bytes / MB)} MB` : `${(bytes / (1024 * MB)).toFixed(1).replace('.', ',')} GB`)
+const roomWords = (bytes: number) =>
+  bytes < 1000 * MB ? `${Math.round(bytes / MB)} MB` : `${(bytes / (1024 * MB)).toFixed(1).replace('.', ',')} GB`

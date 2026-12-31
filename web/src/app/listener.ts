@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals'
+import { silentFile } from '../platform/audio/silence.ts'
 import type { Booth } from './booth.ts'
 
 export interface Listening {
@@ -16,6 +17,7 @@ export class Listener {
   readonly now = signal<Listening | null>(null)
   private readonly booth: Booth
   private readonly audio = new Audio()
+  private readonly silence = URL.createObjectURL(silentFile())
   private stopping = new AbortController()
   private release: (() => void) | null = null
   private resume = false
@@ -25,15 +27,22 @@ export class Listener {
     this.audio.addEventListener('ended', () => this.stop())
     this.audio.addEventListener('error', () => {
       const { id } = this.now.value ?? {}
-      if (id && this.audio.src) this.now.value = { id, state: 'failed', note: 'Este navegador no lo pudo reproducir' }
+      if (id && this.audio.src && this.audio.src !== this.silence)
+        this.now.value = { id, state: 'failed', note: 'Este navegador no lo pudo reproducir' }
     })
   }
 
-  /** Call it from a tap. */
+  /** Call it from a tap. One that failed is tried again. */
   async toggle(id: string): Promise<void> {
-    const same = this.now.value?.id === id
+    const { now } = this
+    const same = now.value?.id === id && now.value.state !== 'failed'
     this.stop(!same)
     if (same) return
+    // An iPhone only lets an element play from a tap, and the song may take longer to come than a tap lasts: it starts on
+    // nothing right away, and the song takes its place.
+    this.audio.loop = true
+    this.audio.src = this.silence
+    void this.audio.play().catch(() => {})
     const { signal } = (this.stopping = new AbortController())
     if (this.booth.playing.value) {
       this.resume = true
@@ -44,11 +53,14 @@ export class Listener {
       const { url, notice, release } = await this.booth.library.openToListen(id, signal)
       if (signal.aborted) return release()
       this.release = release
+      this.audio.loop = false
       this.audio.src = url
       await this.audio.play()
       this.now.value = { id, state: 'playing', note: notice }
     } catch (e) {
-      if (!signal.aborted) this.now.value = { id, state: 'failed', note: e instanceof Error ? e.message : undefined }
+      if (signal.aborted) return
+      this.audio.pause()
+      this.now.value = { id, state: 'failed', note: e instanceof Error ? e.message : undefined }
     }
   }
 

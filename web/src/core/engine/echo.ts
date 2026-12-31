@@ -6,7 +6,8 @@ import type { EchoSettings } from './timeline.ts'
  * A tempo-synced echo that thins out as it repeats, bouncing between the two sides: what is left ringing when a song is cut.
  */
 export class Echo {
-  readonly settings: EchoSettings
+  /** Its end and its level can change while it rings; the delay cannot. */
+  settings: EchoSettings
   private readonly bufL: Float32Array
   private readonly bufR: Float32Array
   private pos = 0

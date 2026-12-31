@@ -83,7 +83,15 @@ export function playSong(spec: SongSpec): Song {
       right[s0 + i] += sound[i] * gr
     }
   }
-  const kick = (t: number, a = 0.8) => add(t, 'kick', 0.3, 0, a, (x) => Math.sin(2 * Math.PI * (48 * x + (90 / 38) * (1 - Math.exp(-38 * x)))) * Math.exp(-11 * x) * Math.min(1, x * 1500))
+  const kick = (t: number, a = 0.8) =>
+    add(
+      t,
+      'kick',
+      0.3,
+      0,
+      a,
+      (x) => Math.sin(2 * Math.PI * (48 * x + (90 / 38) * (1 - Math.exp(-38 * x)))) * Math.exp(-11 * x) * Math.min(1, x * 1500),
+    )
   const noiseHit = (t: number, a: number, decay: number, pan: number, bright: boolean) => {
     // Four takes of each hit: real ones are never twice the same.
     const take = Math.floor(r() * 4)
@@ -173,7 +181,20 @@ export function playSong(spec: SongSpec): Song {
         }
       }
       if (hasBass) {
-        const line: [number, number, number][] = style === 'house' ? [[0.5, 0.4, 0], [1.5, 0.4, 0], [2.5, 0.4, 2], [3.5, 0.4, 0]] : [[0, 0.9, 0], [1.5, 0.45, 2], [2, 0.9, 2], [3.5, 0.45, 0]]
+        const line: [number, number, number][] =
+          style === 'house'
+            ? [
+                [0.5, 0.4, 0],
+                [1.5, 0.4, 0],
+                [2.5, 0.4, 2],
+                [3.5, 0.4, 0],
+              ]
+            : [
+                [0, 0.9, 0],
+                [1.5, 0.45, 2],
+                [2, 0.9, 2],
+                [3.5, 0.45, 0],
+              ]
         for (const [p, d, deg] of line) bass(at(b0 + p), d * beat, c[deg])
       }
       if (hasKeys) for (let b = 0; b < 4; b++) keys(at(b0 + b + 0.5), 0.35 * beat, c, name === 'chorus' ? 0.4 : 0.26)

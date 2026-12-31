@@ -64,7 +64,8 @@ export class PrivateShelf implements Shelf {
 
   async remove(name: string): Promise<void> {
     const directory = await this.directory()
-    for await (const [stored] of entries(directory)) if (unlabelled(stored).name === name) await directory.removeEntry(stored).catch(() => {})
+    for await (const [stored] of entries(directory))
+      if (unlabelled(stored).name === name) await directory.removeEntry(stored).catch(() => {})
   }
 
   private async directory(): Promise<FileSystemDirectoryHandle> {
@@ -82,7 +83,8 @@ export async function hasPrivateFiles(): Promise<boolean> {
   }
 }
 
-const entries = (d: FileSystemDirectoryHandle) => (d as unknown as { entries(): AsyncIterableIterator<[string, FileSystemHandle]> }).entries()
+const entries = (d: FileSystemDirectoryHandle) =>
+  (d as unknown as { entries(): AsyncIterableIterator<[string, FileSystemHandle]> }).entries()
 
 function unlabelled(stored: string): { name: string; size: number } {
   const cut = stored.lastIndexOf('.')

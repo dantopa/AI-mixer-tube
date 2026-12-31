@@ -60,14 +60,25 @@ export class Fish {
     g.restore()
 
     const ratio = g.getTransform().a
-    const onCanvas = (p: { x: number; y: number }) => ({ x: (m.a * p.x + m.c * p.y + m.e) / ratio, y: (m.b * p.x + m.d * p.y + m.f) / ratio })
+    const onCanvas = (p: { x: number; y: number }) => ({
+      x: (m.a * p.x + m.c * p.y + m.e) / ratio,
+      y: (m.b * p.x + m.d * p.y + m.f) / ratio,
+    })
     for (const [k, root] of [LIP, CHIN].entries()) {
       const whisker = this.whiskers[k]
       if (still) whisker.rest()
       else whisker.feel(levels[k], dt)
       const from = onCanvas(root)
       const up = k === 0 ? -1 : 1
-      this.strand(g, whisker, from, { x: needle + 5, y: middle + up * half * 0.18 }, { x: needle - 3, y: middle + up * half * 0.6 }, { x: needle + 2, y: middle + up * half * 1.02 }, Math.max(4.6, 11 * s))
+      this.strand(
+        g,
+        whisker,
+        from,
+        { x: needle + 5, y: middle + up * half * 0.18 },
+        { x: needle - 3, y: middle + up * half * 0.6 },
+        { x: needle + 2, y: middle + up * half * 1.02 },
+        Math.max(4.6, 11 * s),
+      )
     }
   }
 
@@ -83,7 +94,10 @@ export class Fish {
       points.push({ x: x + whisker.bend(t) * Math.min(1, t * 2.2), y })
     }
     g.lineCap = 'round'
-    for (const [colour, extra] of [[INK, 4], [CREAM, 0]] as const) {
+    for (const [colour, extra] of [
+      [INK, 4],
+      [CREAM, 0],
+    ] as const) {
       g.strokeStyle = colour
       for (let i = 0; i < n; i++) {
         g.lineWidth = thick * (1 - (0.72 * (i + 0.5)) / n) + extra

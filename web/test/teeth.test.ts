@@ -6,8 +6,25 @@ import { eachTooth, PER_BEAT } from '../src/ui/stage/teeth.ts'
 import { playSong } from './fixtures/band.ts'
 import { analysisOf } from './fixtures/known.ts'
 
-const a = analysisOf(playSong({ bpm: 90, arrangement: [['verse', 8], ['outro', 8]] }))
-const b = analysisOf(playSong({ bpm: 94, seed: 4, arrangement: [['intro', 8], ['verse', 8]] }))
+const a = analysisOf(
+  playSong({
+    bpm: 90,
+    arrangement: [
+      ['verse', 8],
+      ['outro', 8],
+    ],
+  }),
+)
+const b = analysisOf(
+  playSong({
+    bpm: 94,
+    seed: 4,
+    arrangement: [
+      ['intro', 8],
+      ['verse', 8],
+    ],
+  }),
+)
 
 const teeth = (clip: Clip, of: Analysis, from: number, to: number, every = 1) => {
   const out: { at: number; length: number; index: number }[] = []
@@ -16,7 +33,13 @@ const teeth = (clip: Clip, of: Analysis, from: number, to: number, every = 1) =>
 }
 
 describe('the teeth of a wave', () => {
-  const set = compileSet([{ id: 'a', analysis: a }, { id: 'b', analysis: b }], [{ style: 'blend', outBeat: 32, inBeat: 0, beats: 16, swap: 8, outStep: 1, inStep: 1, nudge: 0 }])
+  const set = compileSet(
+    [
+      { id: 'a', analysis: a },
+      { id: 'b', analysis: b },
+    ],
+    [{ style: 'blend', outBeat: 32, inBeat: 0, beats: 16, swap: 8, perBar: 4, outStep: 1, inStep: 1, nudge: 0 }],
+  )
   const [ca, cb] = set.timeline.clips
 
   it('cover a song end to end, once', () => {

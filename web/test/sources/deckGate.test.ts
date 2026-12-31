@@ -7,7 +7,8 @@ import { Fake, now, song, text, world } from './fake.ts'
 
 /** Every way somebody could think of to get a song that may not be mixed onto a deck. */
 describe('a song that may not be mixed never reaches a deck', () => {
-  const only = (over: ConstructorParameters<typeof Fake>[1] = {}) => new Fake('raw', { name: 'Solo Escuchar', songs: [song('Olvídala')], capabilities: { canMix: false }, ...over })
+  const only = (over: ConstructorParameters<typeof Fake>[1] = {}) =>
+    new Fake('raw', { name: 'Solo Escuchar', songs: [song('Olvídala')], capabilities: { canMix: false }, ...over })
 
   it('by asking for it, even when the person chose that source for the song, its album and its artist', async () => {
     const raw = only({ songs: [song('Olvídala', 'Los Palmeras', { album: 'Un sentimiento' })] })
@@ -16,7 +17,10 @@ describe('a song that may not be mixed never reaches a deck', () => {
     for (const scope of ['recording', 'album', 'artist'] as const) library.choose(t.id, scope, 'raw')
     const refused = await library.openForDeck(t.id, now()).catch((e: unknown) => e)
     expect(refused).toBeInstanceOf(CannotPlay)
-    expect(refused).toMatchObject({ listenable: true, message: expect.stringContaining('Solo Escuchar: no deja mezclar, solo escuchar') })
+    expect(refused).toMatchObject({
+      listenable: true,
+      message: expect.stringContaining('Solo Escuchar: no deja mezclar, solo escuchar'),
+    })
     expect(raw.asked).toEqual([])
     expect(library.tune(t.id)!.offers).toMatchObject([{ available: true, mixable: false, why: 'no deja mezclar, solo escuchar' }])
   })
@@ -41,7 +45,11 @@ describe('a song that may not be mixed never reaches a deck', () => {
     registry.add(new Fake('greedy', { capabilities: { canMix: true } }), { mayMix: false, plugin: true })
     registry.add(new Fake('modest', { capabilities: { canMix: false } }), { mayMix: true })
     registry.add(new Fake('fine'))
-    expect(registry.states().map((s) => [s.id, s.canMix])).toEqual([['greedy', false], ['modest', false], ['fine', true]])
+    expect(registry.states().map((s) => [s.id, s.canMix])).toEqual([
+      ['greedy', false],
+      ['modest', false],
+      ['fine', true],
+    ])
   })
 
   it('by its licence being in the way although its source mixes', async () => {
@@ -90,7 +98,8 @@ describe('a song that may not be mixed never reaches a deck', () => {
     // @ts-expect-error: only the gate can write the mark this type carries
     const plain: DeckAudio = { audio: real.audio, source: real.source }
     const forged = { audio: real.audio, source: real.source } as unknown as DeckAudio
-    for (const no of [plain, forged, { ...real }, structuredClone(real)]) expect(() => library.unseal(no)).toThrow('did not come through the gate')
+    for (const no of [plain, forged, { ...real }, structuredClone(real)])
+      expect(() => library.unseal(no)).toThrow('did not come through the gate')
     // And the real one still works, once.
     expect(text(library.unseal(real))).toMatch(/^a\//)
     expect(() => library.unseal(real)).toThrow()

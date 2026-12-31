@@ -8,7 +8,13 @@
   "capabilities": { "search": true, "libraryScan": true, "canMix": true, "mixWith": "any", "keep": "forever" },
   "hosts": [],
   "settings": [
-    { "key": "server", "label": "Dirección del servidor", "required": true, "address": true, "placeholder": "https://musica.ejemplo.com" },
+    {
+      "key": "server",
+      "label": "Dirección del servidor",
+      "required": true,
+      "address": true,
+      "placeholder": "https://musica.ejemplo.com"
+    },
     { "key": "user", "label": "Usuario", "required": true },
     { "key": "password", "label": "Contraseña", "required": true, "secret": true }
   ]

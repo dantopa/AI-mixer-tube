@@ -4,7 +4,13 @@ import { SourceError } from '../../src/sources/errors.ts'
 import { Fake, now, settle, song, text, world } from './fake.ts'
 
 const three = async (over: ConstructorParameters<typeof Fake>[1] = {}, options: Parameters<typeof world>[1] = {}) => {
-  const all = [['a', 'Audius'], ['b', 'Drive'], ['c', 'Archivos']].map(([id, name]) => new Fake(id, { name, songs: [song('Olvídala', 'Los Palmeras', { id: `${id}1`, album: 'Un sentimiento' })], ...over }))
+  const all = [
+    ['a', 'Audius'],
+    ['b', 'Drive'],
+    ['c', 'Archivos'],
+  ].map(
+    ([id, name]) => new Fake(id, { name, songs: [song('Olvídala', 'Los Palmeras', { id: `${id}1`, album: 'Un sentimiento' })], ...over }),
+  )
   const w = await world(all, options)
   for (const f of all) await w.library.pick(f.id)
   const [t] = w.library.recent(1)
@@ -24,7 +30,11 @@ describe('playing a song that three sources have', () => {
     expect(await from()).toBe('b')
     library.choose(t.id, 'recording', 'c')
     expect(await from()).toBe('c')
-    expect(library.tune(t.id)!.offers.map((o) => [o.source, o.chosenFor])).toEqual([['c', 'recording'], ['b', 'album'], ['a', 'artist']])
+    expect(library.tune(t.id)!.offers.map((o) => [o.source, o.chosenFor])).toEqual([
+      ['c', 'recording'],
+      ['b', 'album'],
+      ['a', 'artist'],
+    ])
     library.choose(t.id, 'recording', null)
     expect(await from()).toBe('b')
     library.choose(t.id, 'album', null)
@@ -38,7 +48,11 @@ describe('playing a song that three sources have', () => {
     library.choose(t.id, 'artist', 'c')
     library.setEnabled('a', false)
     const next = await again()
-    expect(next.sources().map((s) => [s.id, s.enabled])).toEqual([['b', true], ['a', false], ['c', true]])
+    expect(next.sources().map((s) => [s.id, s.enabled])).toEqual([
+      ['b', true],
+      ['a', false],
+      ['c', true],
+    ])
     expect((await next.openForDeck(t.id, now())).source).toBe('c')
   })
 
@@ -47,7 +61,10 @@ describe('playing a song that three sources have', () => {
     a.fails(new SourceError('timeout', 'x'))
     expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'b', notice: 'Sonando desde Drive. Audius: no contestó.' })
     b.fails(new SourceError('unavailable', 'x'))
-    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'c', notice: 'Sonando desde Archivos. Audius: no contestó.' })
+    expect(await library.openForDeck(t.id, now())).toMatchObject({
+      source: 'c',
+      notice: 'Sonando desde Archivos. Audius: no contestó.',
+    })
     // The one that no longer has it is not asked in vain again.
     const before = b.asked.length
     await library.openForDeck(t.id, now())
@@ -72,7 +89,10 @@ describe('playing a song that three sources have', () => {
     await library.pick('b')
     expect((await library.openForDeck(t.id, now())).notice).toBeUndefined()
     library.choose(t.id, 'recording', 'raw')
-    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'b', notice: 'Sonando desde Drive. Solo Escuchar: no deja mezclar, solo escuchar.' })
+    expect(await library.openForDeck(t.id, now())).toMatchObject({
+      source: 'b',
+      notice: 'Sonando desde Drive. Solo Escuchar: no deja mezclar, solo escuchar.',
+    })
   })
 
   it('gives every reason when nobody can', async () => {
@@ -81,7 +101,9 @@ describe('playing a song that three sources have', () => {
     b.become({ state: 'expired' })
     c.fails(new TypeError('Failed to fetch'))
     const e = (await library.openForDeck(t.id, now()).catch((x: unknown) => x)) as CannotPlay
-    expect(e.message).toBe('No lo puedo mezclar. Drive: se le venció el permiso. Audius: no hay conexión. Archivos: no hay conexión. Pero escucharlo, se puede.')
+    expect(e.message).toBe(
+      'No lo puedo mezclar. Drive: se le venció el permiso. Audius: no hay conexión. Archivos: no hay conexión. Pero escucharlo, se puede.',
+    )
     expect(e.listenable).toBe(true)
   })
 
@@ -93,7 +115,10 @@ describe('playing a song that three sources have', () => {
     a.fails(new SourceError('rate-limited', 'x', { retryAfterMs: 20 }), 1)
     expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'a' })
     a.fails(new SourceError('rate-limited', 'x', { retryAfterMs: 60_000 }), 1)
-    expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'b', notice: 'Sonando desde Drive. Audius: pidió un respiro.' })
+    expect(await library.openForDeck(t.id, now())).toMatchObject({
+      source: 'b',
+      notice: 'Sonando desde Drive. Audius: pidió un respiro.',
+    })
   })
 
   it('stops at once when it is cancelled, without blaming anybody', async () => {
@@ -124,7 +149,11 @@ describe('the very same bytes', () => {
     const { library, t, a } = await three()
     const { audio } = await library.openForDeck(t.id, now())
     a.gives = () => ({ kind: 'blob', blob: new Blob(['the same song, encoded again']), mimeType: 'audio/mpeg' })
-    await expect(library.openForDeck(t.id, { ...now(), audio })).rejects.toMatchObject({ name: 'CannotPlay', message: 'Ese archivo cambió desde la última vez.', listenable: true })
+    await expect(library.openForDeck(t.id, { ...now(), audio })).rejects.toMatchObject({
+      name: 'CannotPlay',
+      message: 'Ese archivo cambió desde la última vez.',
+      listenable: true,
+    })
     expect(await library.openForDeck(t.id, now())).toMatchObject({ source: 'a' })
   })
 
@@ -151,11 +180,15 @@ describe('keeping songs, as long as each source allows', () => {
     const today = a.asked.length
     const next = await again()
     a.become({ state: 'expired' })
-    const later = await next.openForDeck(t.id, { ...now(), audio }).then((x) => x.source, () => 'no')
+    const later = await next.openForDeck(t.id, { ...now(), audio }).then(
+      (x) => x.source,
+      () => 'no',
+    )
     return { today, later }
   }
   it('nothing: asks every time', async () => expect(await twice('nothing')).toEqual({ today: 2, later: 'no' }))
-  it('session: once while the page is open, and nothing is left of it afterwards', async () => expect(await twice('session')).toEqual({ today: 1, later: 'no' }))
+  it('session: once while the page is open, and nothing is left of it afterwards', async () =>
+    expect(await twice('session')).toEqual({ today: 1, later: 'no' }))
   it('forever: plays another day even without permission', async () => expect(await twice('forever')).toEqual({ today: 1, later: 'a' }))
 
   it('can be let go of', async () => {
@@ -171,7 +204,9 @@ describe('keeping songs, as long as each source allows', () => {
 describe('songs that come by address', () => {
   const served = async (answer: (url: string, init?: RequestInit) => Response | Promise<Response>) => {
     const calls: string[] = []
-    const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => (calls.push(String(url)), answer(String(url), init))) as unknown as typeof globalThis.fetch
+    const fetch = vi.fn(
+      async (url: string | URL | Request, init?: RequestInit) => (calls.push(String(url)), answer(String(url), init)),
+    ) as unknown as typeof globalThis.fetch
     const w = await three({}, { fetch })
     let n = 0
     w.a.gives = () => ({ kind: 'audio', url: `https://cdn.example/song?key=${++n}`, mimeType: 'audio/mpeg' })

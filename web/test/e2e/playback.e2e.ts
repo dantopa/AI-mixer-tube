@@ -22,8 +22,24 @@ let songs: Record<string, Song>
 
 beforeAll(async () => {
   songs = {
-    'uno.wav': playSong({ bpm: 92, seed: 3, arrangement: [['verse', 8], ['chorus', 8], ['outro', 8]] }),
-    'dos.wav': playSong({ bpm: 95, seed: 9, root: 5, arrangement: [['intro', 8], ['chorus', 16]] }),
+    'uno.wav': playSong({
+      bpm: 92,
+      seed: 3,
+      arrangement: [
+        ['verse', 8],
+        ['chorus', 8],
+        ['outro', 8],
+      ],
+    }),
+    'dos.wav': playSong({
+      bpm: 95,
+      seed: 9,
+      root: 5,
+      arrangement: [
+        ['intro', 8],
+        ['chorus', 16],
+      ],
+    }),
   }
   app = await serve()
 })
@@ -36,7 +52,10 @@ describe('the sound in a real browser', () => {
     const { page } = stage
     await stage.choose(Object.entries(songs).map(([name, song]) => wavFile(name, song)))
     await page.waitForFunction(() => window.booth.plan.value?.transitions.length === 1, null, { timeout: 45_000 })
-    const known = await pull(stage, () => ({ songs: window.booth.songs.value.map((s) => ({ id: s.id, file: `${s.title}.wav`, analysis: window.booth.analysisOf(s.id)! })), transitions: window.booth.plan.value!.transitions }))
+    const known = await pull(stage, () => ({
+      songs: window.booth.songs.value.map((s) => ({ id: s.id, file: `${s.title}.wav`, analysis: window.booth.analysisOf(s.id)! })),
+      transitions: window.booth.plan.value!.transitions,
+    }))
     const set = compileSet(known.songs as { id: string; analysis: Analysis }[], known.transitions as Transition[])
 
     await stage.record()
@@ -72,8 +91,16 @@ describe('the sound in a real browser', () => {
     }
     let worst = 0
     const n = Math.min(left.length, tape.left.length - shift)
-    for (let i = 8000; i < n; i++) worst = Math.max(worst, Math.abs(tape.left[shift + i] - left[i]), Math.abs(tape.right[shift + i] - right[i]))
-    console.log({ bpm: known.songs.map((s) => s.analysis.grid.bpm.toFixed(2)), style: known.transitions[0].style, mix, seconds: n / SAMPLE_RATE, worst, dry: await page.evaluate(() => window.booth.dry) })
+    for (let i = 8000; i < n; i++)
+      worst = Math.max(worst, Math.abs(tape.left[shift + i] - left[i]), Math.abs(tape.right[shift + i] - right[i]))
+    console.log({
+      bpm: known.songs.map((s) => s.analysis.grid.bpm.toFixed(2)),
+      style: known.transitions[0].style,
+      mix,
+      seconds: n / SAMPLE_RATE,
+      worst,
+      dry: await page.evaluate(() => window.booth.dry),
+    })
     expect(await page.evaluate(() => window.booth.dry)).toBe(0)
     expect(n / SAMPLE_RATE).toBeGreaterThan(mix + 2)
     expect(worst).toBeLessThan(1e-4)

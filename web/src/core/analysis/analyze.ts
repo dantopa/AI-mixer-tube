@@ -17,6 +17,8 @@ export interface Analysis {
   version: number
   /** Only enough to play the song alone (its length and level): the rest is still being worked out. */
   sketch?: true
+  /** It has been heard whole and there is no pulse in it: it plays to its end, and the next song starts clean. */
+  beatless?: true
   /** Seconds. */
   duration: number
   /** Integrated loudness, LUFS. */
@@ -58,13 +60,38 @@ export function sketch(pcm: Pcm): Analysis {
     duration,
     loudness: loud.integrated,
     peak: loud.peak,
-    grid: { beats, position: beats.reduce((p, _, i) => ((p[i] = i % 4), p), new Uint8Array(beats.length)), beatsPerBar: 4, bpm: 120, steadiness: 0 },
-    bars: { count: 0, start: new Float64Array(1), beat: new Int32Array(1), low: new Float32Array(0), mid: new Float32Array(0), high: new Float32Array(0), lowStep: new Float32Array(0), highStep: new Float32Array(0), chroma: new Float32Array(0), timbre: new Float32Array(0) },
+    grid: {
+      beats,
+      position: beats.reduce((p, _, i) => ((p[i] = i % 4), p), new Uint8Array(beats.length)),
+      beatsPerBar: 4,
+      bpm: 120,
+      steadiness: 0,
+    },
+    bars: {
+      count: 0,
+      start: new Float64Array(1),
+      beat: new Int32Array(1),
+      low: new Float32Array(0),
+      mid: new Float32Array(0),
+      high: new Float32Array(0),
+      lowStep: new Float32Array(0),
+      highStep: new Float32Array(0),
+      chroma: new Float32Array(0),
+      timbre: new Float32Array(0),
+    },
     phrases: { position: new Uint8Array(0), change: new Float32Array(0), certainty: 0, blockCertainty: 0 },
     key: null,
     hits: new Uint8Array(0),
     wave: new Uint8Array(0),
   }
+}
+
+/** Whether there are beats to count in it: a sketch only pretends to have them. */
+export const hasPulse = (a: Analysis) => !a.sketch && !a.beatless
+
+/** For a song that is already playing when it turns out that nothing can be hooked on it. */
+export function beatless({ sketch: _, ...known }: Analysis): Analysis {
+  return { ...known, beatless: true }
 }
 
 /** News while a song is being analysed. */
@@ -114,7 +141,11 @@ function drawable(levels: Levels): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(n * 3)
   const ref = Math.max(percentile(levels.low, 0.98), percentile(levels.mid, 0.98), 1e-4)
   const top = Math.max(percentile(levels.high, 0.98), 0.12 * ref)
-  for (const [band, x, scale] of [[0, levels.low, ref], [1, levels.mid, ref], [2, levels.high, top]] as const) {
+  for (const [band, x, scale] of [
+    [0, levels.low, ref],
+    [1, levels.mid, ref],
+    [2, levels.high, top],
+  ] as const) {
     for (let i = 0; i < n; i++) out[i * 3 + band] = Math.min(255, Math.round(255 * Math.sqrt(Math.max(x[2 * i], x[2 * i + 1]) / scale)))
   }
   return out

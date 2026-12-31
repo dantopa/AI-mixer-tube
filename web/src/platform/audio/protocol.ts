@@ -17,8 +17,8 @@ export interface Chunk {
 
 export type ToSpeaker =
   | { type: 'chunk'; chunk: Chunk }
-  /** Forget what is queued: the next chunks are of this take. */
-  | { type: 'take'; take: number }
+  /** Forget what is queued: the next chunks are of this take. [jump]: the last one the page asked for that it attends. */
+  | { type: 'take'; take: number; jump: number }
 
 export type FromSpeaker =
   /** Empty buffers coming back; [queued] chunks of the current take are still waiting to be heard. */
@@ -34,6 +34,10 @@ export interface SpeakerNews {
    * stopped; null after a jump, until its first sound arrives.
    */
   frame: number | null
+  /** Set frame up to which the sound is already made: the end of the queue. */
+  until: number
+  /** The last jump the page asked for that this sound comes after. While it is an older one, the music is still elsewhere. */
+  jump: number
   time: number
   running: boolean
   /** Times it has run dry since the start. */

@@ -21,11 +21,47 @@ const SEARCH = {
       'artist-credit': [{ artist: { id: '6f1a58bf-9b1b-49cf-a44a-6cefad7ae04f', name: 'Dua Lipa', 'sort-name': 'Lipa, Dua' } }],
       'first-release-date': '2016-08-26',
       releases: [
-        { id: 'r2', title: 'Now That’s What I Call Music! 95', status: 'Official', 'release-group': { id: '071a007b-b9cf-4e22-8646-03c30fc8dd87', 'primary-type': 'Album', 'secondary-types': ['Compilation'] }, date: '2016-11-18', country: 'GB' },
-        { id: 'r3', title: 'Dua Lipa (promo)', status: 'Promotion', 'release-group': { id: 'aaaaaaaa-0000-4000-8000-000000000001', title: 'Dua Lipa sampler', 'primary-type': 'Album' }, date: '2015' },
-        { id: 'r1', title: 'Blow Your Mind (Mwah)', status: 'Official', 'release-group': { id: '4a45bfa5-eb1e-49eb-a20c-1021389b2121', 'primary-type': 'Single' }, date: '2016-08-26', country: 'XW' },
-        { id: 'r4', title: 'Dua Lipa', status: 'Official', 'release-group': { id: 'aaaaaaaa-0000-4000-8000-000000000002', title: 'Dua Lipa', 'primary-type': 'Album' }, date: '2018-10-19' },
-        { id: 'r5', title: 'Dua Lipa', status: 'Official', 'release-group': { id: 'aaaaaaaa-0000-4000-8000-000000000002', title: 'Dua Lipa', 'primary-type': 'Album' }, date: '2017-06-02' },
+        {
+          id: 'r2',
+          title: 'Now That’s What I Call Music! 95',
+          status: 'Official',
+          'release-group': {
+            id: '071a007b-b9cf-4e22-8646-03c30fc8dd87',
+            'primary-type': 'Album',
+            'secondary-types': ['Compilation'],
+          },
+          date: '2016-11-18',
+          country: 'GB',
+        },
+        {
+          id: 'r3',
+          title: 'Dua Lipa (promo)',
+          status: 'Promotion',
+          'release-group': { id: 'aaaaaaaa-0000-4000-8000-000000000001', title: 'Dua Lipa sampler', 'primary-type': 'Album' },
+          date: '2015',
+        },
+        {
+          id: 'r1',
+          title: 'Blow Your Mind (Mwah)',
+          status: 'Official',
+          'release-group': { id: '4a45bfa5-eb1e-49eb-a20c-1021389b2121', 'primary-type': 'Single' },
+          date: '2016-08-26',
+          country: 'XW',
+        },
+        {
+          id: 'r4',
+          title: 'Dua Lipa',
+          status: 'Official',
+          'release-group': { id: 'aaaaaaaa-0000-4000-8000-000000000002', title: 'Dua Lipa', 'primary-type': 'Album' },
+          date: '2018-10-19',
+        },
+        {
+          id: 'r5',
+          title: 'Dua Lipa',
+          status: 'Official',
+          'release-group': { id: 'aaaaaaaa-0000-4000-8000-000000000002', title: 'Dua Lipa', 'primary-type': 'Album' },
+          date: '2017-06-02',
+        },
       ],
       isrcs: [{ id: 'GBAHT1600302' }, { id: 'GBAHT1600331' }],
       tags: [{ count: 1, name: 'electropop' }],
@@ -36,8 +72,16 @@ const LOOKUP = {
   id: 'b9ad642e-b012-41c7-b72a-42cf4911f9ff',
   title: 'LAST ANGEL',
   'artist-credit': [
-    { name: '倖田來未', joinphrase: ' feat. ', artist: { id: '455641ea-fff4-49f6-8fb4-49f961d8f1ac', name: '倖田來未', disambiguation: '', 'sort-name': 'Koda, Kumi' } },
-    { name: '東方神起', joinphrase: '', artist: { id: '05cbaf37-6dc2-4f71-a0ce-d633447d90c3', name: '東方神起', disambiguation: '', 'sort-name': 'Tohoshinki' } },
+    {
+      name: '倖田來未',
+      joinphrase: ' feat. ',
+      artist: { id: '455641ea-fff4-49f6-8fb4-49f961d8f1ac', name: '倖田來未', disambiguation: '', 'sort-name': 'Koda, Kumi' },
+    },
+    {
+      name: '東方神起',
+      joinphrase: '',
+      artist: { id: '05cbaf37-6dc2-4f71-a0ce-d633447d90c3', name: '東方神起', disambiguation: '', 'sort-name': 'Tohoshinki' },
+    },
   ],
   disambiguation: 'album version',
   length: 230000,
@@ -61,7 +105,10 @@ describe('reading MusicBrainz', () => {
         album: { mbid: 'aaaaaaaa-0000-4000-8000-000000000002', title: 'Dua Lipa', year: 2017 },
       },
     ])
-    const without = (...ids: string[]) => readRecordings({ recordings: [{ ...SEARCH.recordings[0], releases: SEARCH.recordings[0].releases.filter((r) => !ids.includes(r.id)) }] })[0].album?.title
+    const without = (...ids: string[]) =>
+      readRecordings({
+        recordings: [{ ...SEARCH.recordings[0], releases: SEARCH.recordings[0].releases.filter((r) => !ids.includes(r.id)) }],
+      })[0].album?.title
     expect(without('r4', 'r5')).toBe('Blow Your Mind (Mwah)')
     expect(without('r4', 'r5', 'r1')).toBe('Now That’s What I Call Music! 95')
     expect(without('r4', 'r5', 'r1', 'r2')).toBe('Dua Lipa sampler')
@@ -79,8 +126,11 @@ describe('reading MusicBrainz', () => {
   })
 
   it('asks in a way no title can break', () => {
-    const query = (title: string, artist: string) => new URL(addressOf({ by: 'names', title, artist }), 'https://x/').searchParams.get('query')
-    expect(query('muchacha triste', 'los fantasmas del caribe')).toBe('recording:(muchacha AND triste) AND artist:(los OR fantasmas OR del OR caribe)')
+    const query = (title: string, artist: string) =>
+      new URL(addressOf({ by: 'names', title, artist }), 'https://x/').searchParams.get('query')
+    expect(query('muchacha triste', 'los fantasmas del caribe')).toBe(
+      'recording:(muchacha AND triste) AND artist:(los OR fantasmas OR del OR caribe)',
+    )
     expect(query('No OR Not) isrc:*', '')).toBe('recording:(no AND or AND not AND isrc)')
     expect(query('÷', 'ed sheeran')).toBe('recording:"÷" AND artist:(ed OR sheeran)')
     expect(query('"\\"', '')).toBe('recording:"\\"\\\\\\""')
@@ -128,7 +178,13 @@ describe('the line', () => {
   })
 })
 
-const CONFIG: Config = { base: 'https://mb.test/ws/2/', rate: 1, contact: 'https://proyecto.test', app: 'App/1.0', origins: ['https://amiga.test'] }
+const CONFIG: Config = {
+  base: 'https://mb.test/ws/2/',
+  rate: 1,
+  contact: 'https://proyecto.test',
+  app: 'App/1.0',
+  origins: ['https://amiga.test'],
+}
 
 describe('the backend', () => {
   let clock: ReturnType<typeof toyClock>
@@ -224,7 +280,9 @@ describe('the backend', () => {
     const mbid = 'mbid=B9AD642E-b012-41c7-b72a-42cf4911f9ff'
     answers = [() => new Response('{"error":"Not Found"}', { status: 404 })]
     expect((await get(make(), mbid)).body).toEqual({ recordings: [] })
-    expect(asked[0].url).toBe('https://mb.test/ws/2/recording/b9ad642e-b012-41c7-b72a-42cf4911f9ff?inc=artist-credits+isrcs+releases+release-groups&fmt=json')
+    expect(asked[0].url).toBe(
+      'https://mb.test/ws/2/recording/b9ad642e-b012-41c7-b72a-42cf4911f9ff?inc=artist-credits+isrcs+releases+release-groups&fmt=json',
+    )
     answers = [
       () => {
         throw new TypeError('no route')
@@ -238,7 +296,8 @@ describe('the backend', () => {
 
   it('refuses what makes no sense, and pages of other people', async () => {
     const handler = make()
-    for (const bad of ['', 'isrc=x', 'mbid=1', 'title=', `title=${'a'.repeat(201)}`, 'artist=solo']) expect((await get(handler, bad)).status, bad).toBe(400)
+    for (const bad of ['', 'isrc=x', 'mbid=1', 'title=', `title=${'a'.repeat(201)}`, 'artist=solo'])
+      expect((await get(handler, bad)).status, bad).toBe(400)
     expect((await handler(new Request('https://app.test/api/otra'))).status).toBe(404)
     expect((await handler(new Request('https://app.test/api/recordings?title=x', { method: 'POST' }))).status).toBe(405)
     expect((await get(handler, 'title=x', { origin: 'https://ajena.test' })).status).toBe(403)
@@ -253,11 +312,19 @@ it('is understood by the app, and understands it', async () => {
   const asked: string[] = []
   const handler = createHandler(CONFIG, new MemoryCache(), {
     clock: toyClock(),
-    fetch: (async (url: string) => (asked.push(new URL(url).searchParams.get('query') ?? new URL(url).pathname), Response.json(SEARCH))) as typeof fetch,
+    fetch: (async (url: string) => (
+      asked.push(new URL(url).searchParams.get('query') ?? new URL(url).pathname),
+      Response.json(SEARCH)
+    )) as typeof fetch,
   })
-  const client = new MetadataClient('https://app.test/api/', ((url: string, init?: RequestInit) => handler(new Request(url, init))) as typeof fetch)
+  const client = new MetadataClient('https://app.test/api/', ((url: string, init?: RequestInit) =>
+    handler(new Request(url, init))) as typeof fetch)
   expect((await client.find({ artist: 'Dua Lipa', title: 'Blow Your Mind' }))[0].album?.year).toBe(2017)
   await client.find({ isrc: 'GBAHT1600302' })
   await client.find({ mbid: '026fa041-3917-4c73-9079-ed16e36f20f8' })
-  expect(asked).toEqual(['recording:(blow AND your AND mind) AND artist:(dua OR lipa)', 'isrc:GBAHT1600302', '/ws/2/recording/026fa041-3917-4c73-9079-ed16e36f20f8'])
+  expect(asked).toEqual([
+    'recording:(blow AND your AND mind) AND artist:(dua OR lipa)',
+    'isrc:GBAHT1600302',
+    '/ws/2/recording/026fa041-3917-4c73-9079-ed16e36f20f8',
+  ])
 })

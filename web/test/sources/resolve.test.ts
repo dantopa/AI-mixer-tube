@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { resolve, type Offer, type Question, type SourceState } from '../../src/sources/resolve/resolve.ts'
 
-const source = (id: string, over: Partial<SourceState> = {}): SourceState => ({ id, enabled: true, state: 'ready', canMix: true, mixWith: 'any', ...over })
-const offer = (sourceId: string, over: Partial<Offer> = {}): Offer => ({ sourceId, trackId: `${sourceId}-1`, present: true, held: false, ...over })
+const source = (id: string, over: Partial<SourceState> = {}): SourceState => ({
+  id,
+  enabled: true,
+  state: 'ready',
+  canMix: true,
+  mixWith: 'any',
+  ...over,
+})
+const offer = (sourceId: string, over: Partial<Offer> = {}): Offer => ({
+  sourceId,
+  trackId: `${sourceId}-1`,
+  present: true,
+  held: false,
+  ...over,
+})
 const ask = (over: Partial<Question> = {}): Question => ({
   offers: [offer('a'), offer('b'), offer('c')],
   sources: [source('a'), source('b'), source('c')],
@@ -12,7 +25,10 @@ const ask = (over: Partial<Question> = {}): Question => ({
   neighbours: [],
   ...over,
 })
-const order = (q: Question) => resolve(q).candidates.map((c) => c.sourceId).join('')
+const order = (q: Question) =>
+  resolve(q)
+    .candidates.map((c) => c.sourceId)
+    .join('')
 const reasons = (q: Question) => Object.fromEntries(resolve(q).refused.map((r) => [r.sourceId, r.reason]))
 
 describe('where to play a song from', () => {
@@ -23,7 +39,10 @@ describe('where to play a song from', () => {
         for (const artist of options) {
           const r = resolve(ask({ chosen: { recording, album, artist } }))
           const wanted = [recording, album, artist, 'a', 'b', 'c'].filter((x) => x !== undefined)
-          expect(r.candidates.map((c) => c.sourceId), JSON.stringify({ recording, album, artist })).toEqual([...new Set(wanted)])
+          expect(
+            r.candidates.map((c) => c.sourceId),
+            JSON.stringify({ recording, album, artist }),
+          ).toEqual([...new Set(wanted)])
           expect(r.decidedBy).toBe(recording ? 'recording' : album ? 'album' : artist ? 'artist' : 'general')
         }
       }
@@ -32,7 +51,8 @@ describe('where to play a song from', () => {
 
   it('falls to the next choice, and then to the general order, when the chosen source cannot be used', () => {
     const chosen = { recording: 'c', album: 'b' }
-    const down = (...ids: string[]) => ask({ chosen, sources: ['a', 'b', 'c'].map((id) => source(id, ids.includes(id) ? { state: 'expired' } : {})) })
+    const down = (...ids: string[]) =>
+      ask({ chosen, sources: ['a', 'b', 'c'].map((id) => source(id, ids.includes(id) ? { state: 'expired' } : {})) })
     expect(order(down())).toBe('cba')
     expect(order(down('c'))).toBe('ba')
     expect(resolve(down('c')).decidedBy).toBe('album')
@@ -49,14 +69,30 @@ describe('where to play a song from', () => {
   it('says why it leaves each source out', () => {
     const q = ask({
       offers: ['off', 'out', 'late', 'raw', 'down', 'lost', 'ghost'].map((id) => offer(id, { present: id !== 'lost' })),
-      sources: [source('off', { enabled: false }), source('out', { state: 'disconnected' }), source('late', { state: 'expired' }), source('raw', { state: 'needs-setup' }), source('down', { state: 'failed' }), source('lost')],
+      sources: [
+        source('off', { enabled: false }),
+        source('out', { state: 'disconnected' }),
+        source('late', { state: 'expired' }),
+        source('raw', { state: 'needs-setup' }),
+        source('down', { state: 'failed' }),
+        source('lost'),
+      ],
     })
     expect(resolve(q).candidates).toEqual([])
-    expect(reasons(q)).toEqual({ off: 'off', out: 'disconnected', late: 'expired', raw: 'needs-setup', down: 'failed', lost: 'gone', ghost: 'gone' })
+    expect(reasons(q)).toEqual({
+      off: 'off',
+      out: 'disconnected',
+      late: 'expired',
+      raw: 'needs-setup',
+      down: 'failed',
+      lost: 'gone',
+      ghost: 'gone',
+    })
   })
 
   it('plays what is on this device although its source cannot be reached, unless the person switched it off', () => {
-    const held = (over: Partial<SourceState>, o: Partial<Offer> = {}) => order(ask({ offers: [offer('a', { held: true, ...o })], sources: [source('a', over)] }))
+    const held = (over: Partial<SourceState>, o: Partial<Offer> = {}) =>
+      order(ask({ offers: [offer('a', { held: true, ...o })], sources: [source('a', over)] }))
     expect(held({ state: 'expired' })).toBe('a')
     expect(held({ state: 'failed' }, { present: false })).toBe('a')
     expect(held({ enabled: false })).toBe('')
@@ -97,6 +133,8 @@ describe('for a deck', () => {
   })
 
   it('names the lack of permission before any fault that could be repaired', () => {
-    expect(reasons(deck({ offers: [offer('a')], sources: [source('a', { canMix: false, enabled: false, state: 'expired' })] }))).toEqual({ a: 'no-mixing' })
+    expect(reasons(deck({ offers: [offer('a')], sources: [source('a', { canMix: false, enabled: false, state: 'expired' })] }))).toEqual({
+      a: 'no-mixing',
+    })
   })
 })

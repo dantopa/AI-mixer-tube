@@ -98,7 +98,8 @@ export async function take(booth: Booth, files: File[]): Promise<void> {
   booth.add(tunes)
   booth.library.keep(tunes.map((t) => t.id))
   if (refused.length === 1) booth.notice.value = `${refused[0].name}: ${refused[0].why}`
-  else if (refused.length > 1) booth.notice.value = `Dejé afuera ${refused.length} archivos. El primero, ${refused[0].name}: ${refused[0].why}`
+  else if (refused.length > 1)
+    booth.notice.value = `Dejé afuera ${refused.length} archivos. El primero, ${refused[0].name}: ${refused[0].why}`
 }
 
 function useFileDrop(onFiles: (files: File[]) => void): boolean {

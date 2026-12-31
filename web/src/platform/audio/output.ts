@@ -7,7 +7,7 @@ export class Output {
   private readonly context: AudioContext
   private readonly node: AudioWorkletNode
   private readonly volume: GainNode
-  private news: SpeakerNews = { type: 'at', frame: null, time: 0, running: false, dry: 0 }
+  private news: SpeakerNews = { type: 'at', frame: null, until: 0, jump: 0, time: 0, running: false, dry: 0 }
 
   private constructor(context: AudioContext, node: AudioWorkletNode) {
     this.context = context
@@ -42,13 +42,21 @@ export class Output {
     this.volume.gain.setTargetAtTime(v * v, this.context.currentTime, 0.02)
   }
 
-  /** Set frame coming out of the loudspeaker right now, the device's own delay included; null when there is no music. */
-  heard(): number | null {
+  /**
+   * Set frame coming out of the loudspeaker right now, the device's own delay included. Null while the music asked for with
+   * jump number [jump] has not come out yet: until then, what sounds belongs somewhere else.
+   */
+  heard(jump: number): number | null {
     const { frame, time, running } = this.news
-    if (frame === null) return null
+    if (frame === null || this.news.jump !== jump) return null
     if (!running) return frame
     const delay = this.context.outputLatency || this.context.baseLatency || 0
     return Math.max(0, frame + (this.context.currentTime - time - delay) * SAMPLE_RATE)
+  }
+
+  /** Set frame up to which the sound is made and on its way out; null like [heard]. */
+  mixed(jump: number): number | null {
+    return this.news.frame === null || this.news.jump !== jump ? null : this.news.until
   }
 
   /** Times the sound has run dry. */

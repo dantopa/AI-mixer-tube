@@ -37,8 +37,25 @@ describe('what a file says about itself', () => {
     const { tracks, refused } = await c.take([file('tagged.mp3'), file('tagged.flac'), file('tagged.m4a')])
     expect(refused).toEqual([])
     expect(tracks).toMatchObject([
-      { title: 'Bombón asesino (En vivo)', artists: ['Los Palmeras'], album: 'Un sentimiento', albumArtist: 'Los Palmeras', year: 2004, isrc: 'ARF410300123', bpm: 95, key: { tonic: 9, mode: 'minor' }, artworkUrl: 'image/png true', mimeType: 'audio/mpeg' },
-      { title: 'Olvídala', artists: ['Los Palmeras'], isrc: 'AR-F41-03-00124', mbid: '0bb4d0d8-4f4c-4b1b-8d2a-5b6e1b1d9a11', key: { tonic: 9, mode: 'minor' } },
+      {
+        title: 'Bombón asesino (En vivo)',
+        artists: ['Los Palmeras'],
+        album: 'Un sentimiento',
+        albumArtist: 'Los Palmeras',
+        year: 2004,
+        isrc: 'ARF410300123',
+        bpm: 95,
+        key: { tonic: 9, mode: 'minor' },
+        artworkUrl: 'image/png true',
+        mimeType: 'audio/mpeg',
+      },
+      {
+        title: 'Olvídala',
+        artists: ['Los Palmeras'],
+        isrc: 'AR-F41-03-00124',
+        mbid: '0bb4d0d8-4f4c-4b1b-8d2a-5b6e1b1d9a11',
+        key: { tonic: 9, mode: 'minor' },
+      },
       { title: 'Soy sabalero', artists: ['Los Palmeras'] },
     ])
     for (const t of tracks) expect(Math.abs(t.durationSec! - 1)).toBeLessThan(0.1)
@@ -73,8 +90,19 @@ describe('what a file says about itself', () => {
   ])('the name %s gives %s', (name, title) => expect(titleFrom(name)).toBe(title))
 
   it.each([
-    ['A minor', 9, 'minor'], ['Am', 9, 'minor'], ['8A', 9, 'minor'], ['1m', 9, 'minor'], ['G flat minor', 6, 'minor'], ['F#m', 6, 'minor'], ['11A', 6, 'minor'],
-    ['C', 0, 'major'], ['8B', 0, 'major'], ['1d', 0, 'major'], ['Bbmaj', 10, 'major'], ['E♭ major', 3, 'major'], ['5B', 3, 'major'],
+    ['A minor', 9, 'minor'],
+    ['Am', 9, 'minor'],
+    ['8A', 9, 'minor'],
+    ['1m', 9, 'minor'],
+    ['G flat minor', 6, 'minor'],
+    ['F#m', 6, 'minor'],
+    ['11A', 6, 'minor'],
+    ['C', 0, 'major'],
+    ['8B', 0, 'major'],
+    ['1d', 0, 'major'],
+    ['Bbmaj', 10, 'major'],
+    ['E♭ major', 3, 'major'],
+    ['5B', 3, 'major'],
   ])('the key %s is %i %s', (text, tonic, mode) => expect(parseKey(text)).toEqual({ tonic, mode }))
   it('a key nobody can read is no key', () => expect(['', 'H', '13A', 'o', 'All'].map(parseKey)).toEqual(Array(5).fill(undefined)))
 })
@@ -82,7 +110,14 @@ describe('what a file says about itself', () => {
 describe('what cannot be taken', () => {
   it('is named, with its format and what to do', async () => {
     const c = await open()
-    const { tracks, refused } = await c.take([file('old.wma'), file('lossless.m4a'), file('mute.mp4'), new File(['hola'], 'nota.txt'), new File([raw('tagged.flac').slice(0, 60)], 'cortado.flac'), file('tagged.mp3')])
+    const { tracks, refused } = await c.take([
+      file('old.wma'),
+      file('lossless.m4a'),
+      file('mute.mp4'),
+      new File(['hola'], 'nota.txt'),
+      new File([raw('tagged.flac').slice(0, 60)], 'cortado.flac'),
+      file('tagged.mp3'),
+    ])
     expect(tracks).toHaveLength(1)
     expect(Object.fromEntries(refused.map((r) => [r.name, r.why]))).toEqual({
       'old.wma': 'este navegador no entiende WMA. Pasalo a MP3 y lo agarro',
@@ -132,7 +167,10 @@ describe('getting a file back', () => {
     await c.settled()
     expect(c.status()).toEqual({ state: 'ready', note: '2 temas no entraron y duran hasta que cierres la página.' })
     expect(await bytesOf(c, tracks[0].id)).toEqual(raw('tagged.mp3'))
-    await expect((await anotherDay(c)).getPlayable(tracks[0].id)).rejects.toMatchObject({ code: 'unavailable', message: 'the page was closed since' })
+    await expect((await anotherDay(c)).getPlayable(tracks[0].id)).rejects.toMatchObject({
+      code: 'unavailable',
+      message: 'the page was closed since',
+    })
   })
 
   it('knows a file by what it is, not by its name', async () => {
@@ -169,7 +207,15 @@ describe('where the browser remembers files', () => {
   /** The test's storage cannot clone functions, as the browser's can clone handles. */
   const remembering = () => {
     const kept = new Map<string, unknown>()
-    return { all: async () => [...kept], get: async (_: string, k: string) => kept.get(k), put: (_: string, k: string, v: unknown) => void kept.set(k, v), remove: (_: string, k: string) => void kept.delete(k), flush: async () => {}, failure: null, onFailure: null } as unknown as MemoryStore
+    return {
+      all: async () => [...kept],
+      get: async (_: string, k: string) => kept.get(k),
+      put: (_: string, k: string, v: unknown) => void kept.set(k, v),
+      remove: (_: string, k: string) => void kept.delete(k),
+      flush: async () => {},
+      failure: null,
+      onFailure: null,
+    } as unknown as MemoryStore
   }
   const pickable = async (names: string[], state: { now: PermissionState; asks: number; gone?: boolean }) => {
     vi.stubGlobal('showOpenFilePicker', async () => names.map((n) => handle(file(n), state)))

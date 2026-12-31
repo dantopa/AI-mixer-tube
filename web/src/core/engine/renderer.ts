@@ -54,12 +54,16 @@ export class SetRenderer {
       if (!same) continue
       deck.replace(same)
       this.decks.set(same, deck)
-      if (echo && same.echo && same.echo.delay === echo.settings.delay) this.echoes.set(same, echo)
+      if (echo && same.echo?.delay === echo.settings.delay) {
+        echo.settings = same.echo
+        this.echoes.set(same, echo)
+      }
     }
   }
 
+  /** To the first hop from [frame] on: never a hair before it, which could still be the song before. */
   seek(frame: number): void {
-    const target = Math.max(0, Math.round(frame / HOP))
+    const target = Math.max(0, Math.ceil(frame / HOP - 1e-6))
     this.decks.clear()
     this.echoes.clear()
     this.limiter.reset()

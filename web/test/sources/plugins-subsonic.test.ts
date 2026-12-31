@@ -22,13 +22,21 @@ const context = (over: Record<string, string> = {}) => ({
   fail: (code: Sdk.ErrorCode, detail: string, more?: object) => Object.assign(new Error(detail), { code, ...more }),
   purpose: 'deck' as const,
 })
-const codeOf = (work: Promise<unknown>) => work.then(() => 'worked', (e: { code?: string }) => e.code)
+const codeOf = (work: Promise<unknown>) =>
+  work.then(
+    () => 'worked',
+    (e: { code?: string }) => e.code,
+  )
 
 describe('the example plugin, for a Subsonic server', () => {
   it('has a manifest the app accepts', () => {
     const m = readManifest(JSON.parse(readFileSync(new URL('../../plugins/subsonic/plugin.json', import.meta.url), 'utf8')))
     expect(m).toMatchObject({ id: 'subsonic', code: 'plugin.js', hosts: [] })
-    expect(m.settings.map((s) => [s.key, s.address, s.secret, s.required])).toEqual([['server', true, false, true], ['user', false, false, true], ['password', false, true, true]])
+    expect(m.settings.map((s) => [s.key, s.address, s.secret, s.required])).toEqual([
+      ['server', true, false, true],
+      ['user', false, false, true],
+      ['password', false, true, true],
+    ])
   })
 
   it('proves who it is without ever sending the password', async () => {
@@ -104,12 +112,13 @@ describe('the example plugin, for a Subsonic server', () => {
   })
 
   it('takes the address as it is copied from the browser', async () => {
-    for (const typed of ['/musica/', '/musica/app/#/album/all', '/musica/app', '/musica/rest/']) expect(await plugin.connect(context({ server: server.url + typed })), typed).toEqual({ account: USER })
+    for (const typed of ['/musica/', '/musica/app/#/album/all', '/musica/app', '/musica/rest/'])
+      expect(await plugin.connect(context({ server: server.url + typed })), typed).toEqual({ account: USER })
   })
 })
 
 /** Two types that are exactly each other. */
-type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 
 /** Whatever a plugin fetched is not at hand: that is for files on this device. */
 type Bytes<P> = Omit<Extract<P, { kind: 'blob' }>, 'atHand'>

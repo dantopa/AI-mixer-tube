@@ -20,7 +20,7 @@ export function Stage({ booth }: { booth: Booth }) {
     const songs = plan.songs.map((id, i) => ({
       title: plainTitle(tunes.get(id)?.title ?? ''),
       ink: inks.get(id) ?? { main: '#fcf4ea', deep: '#39485e', light: '#fcf4ea' },
-      analysis: booth.analysisOf(id) ?? booth.sketchOf(id)!,
+      analysis: booth.playsWith(id)!,
       wave: booth.waveOf(id),
       i,
     }))
@@ -130,7 +130,8 @@ function Coming({ booth }: { booth: Booth }) {
         </>
       ) : next && now.nextIn !== null ? (
         <>
-          <b class="count">{clock(now.nextIn)}</b> para enganchar <strong style={{ color: inks.get(next.id)?.main }}>{plainTitle(next.title)}</strong>
+          <b class="count">{clock(now.nextIn)}</b> para enganchar{' '}
+          <strong style={{ color: inks.get(next.id)?.main }}>{plainTitle(next.title)}</strong>
         </>
       ) : booth.waitingFor.value ? (
         'Un segundo, que lo estoy trayendo'

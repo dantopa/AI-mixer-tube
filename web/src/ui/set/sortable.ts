@@ -15,7 +15,16 @@ export function useSortable(list: RefObject<HTMLElement | null>, onMove: (id: st
     if (!root) return
     const still = matchMedia('(prefers-reduced-motion: reduce)')
     const rows = () => [...root.querySelectorAll<HTMLElement>(':scope > [data-id]')]
-    let drag: { row: HTMLElement; pointer: number; startY: number; startScroll: number; y: number; to: number; frame: number; last: number } | null = null
+    let drag: {
+      row: HTMLElement
+      pointer: number
+      startY: number
+      startScroll: number
+      y: number
+      to: number
+      frame: number
+      last: number
+    } | null = null
 
     const grip = (e: Event) => (e.target as Element).closest<HTMLElement>('[data-grip]')
     const scroller = document.scrollingElement!
@@ -37,7 +46,9 @@ export function useSortable(list: RefObject<HTMLElement | null>, onMove: (id: st
       }
       drag.to = to > from ? to - 1 : to
       const before = all[to] ?? null
-      const edge = before ? before.getBoundingClientRect().top - (before === drag.row ? shift() : 0) : all[all.length - 1].getBoundingClientRect().bottom - (all[all.length - 1] === drag.row ? shift() : 0)
+      const edge = before
+        ? before.getBoundingClientRect().top - (before === drag.row ? shift() : 0)
+        : all[all.length - 1].getBoundingClientRect().bottom - (all[all.length - 1] === drag.row ? shift() : 0)
       root.style.setProperty('--drop', `${edge - root.getBoundingClientRect().top}px`)
       root.toggleAttribute('data-drop', drag.to !== from)
     }
@@ -65,7 +76,16 @@ export function useSortable(list: RefObject<HTMLElement | null>, onMove: (id: st
       root.removeAttribute('data-drop')
       document.documentElement.classList.remove('dragging')
       if (drop && to !== from) move.current(row.dataset.id!, to)
-      if (!still.matches) requestAnimationFrame(() => row.animate([{ translate: `0 ${was - row.getBoundingClientRect().top}px`, zIndex: 2 }, { translate: '0 0', zIndex: 2 }], { duration: 180, easing: 'cubic-bezier(.2,.8,.3,1)' }))
+      if (!still.matches)
+        requestAnimationFrame(() =>
+          row.animate(
+            [
+              { translate: `0 ${was - row.getBoundingClientRect().top}px`, zIndex: 2 },
+              { translate: '0 0', zIndex: 2 },
+            ],
+            { duration: 180, easing: 'cubic-bezier(.2,.8,.3,1)' },
+          ),
+        )
     }
 
     const down = (e: PointerEvent) => {
@@ -76,7 +96,16 @@ export function useSortable(list: RefObject<HTMLElement | null>, onMove: (id: st
       handle.setPointerCapture(e.pointerId)
       row.setAttribute('data-dragging', '')
       document.documentElement.classList.add('dragging')
-      drag = { row, pointer: e.pointerId, startY: e.clientY, startScroll: scrollY, y: e.clientY, to: rows().indexOf(row), frame: 0, last: performance.now() }
+      drag = {
+        row,
+        pointer: e.pointerId,
+        startY: e.clientY,
+        startScroll: scrollY,
+        y: e.clientY,
+        to: rows().indexOf(row),
+        frame: 0,
+        last: performance.now(),
+      }
       drag.frame = requestAnimationFrame(follow)
     }
     const track = (e: PointerEvent) => {
@@ -87,7 +116,7 @@ export function useSortable(list: RefObject<HTMLElement | null>, onMove: (id: st
       // A quick flick can end before the next frame has looked at where it went.
       drag.row.style.translate = `0 ${shift()}px`
       place()
-      end(e.type === 'pointerup')
+      end(e.type === 'pointerup' && drag.row.hasAttribute('data-loose'))
     }
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && drag) {
@@ -109,15 +138,17 @@ export function useSortable(list: RefObject<HTMLElement | null>, onMove: (id: st
       })
     }
     root.addEventListener('pointerdown', down)
-    root.addEventListener('pointermove', track)
-    root.addEventListener('pointerup', up)
-    root.addEventListener('pointercancel', up)
+    // On the window, not on the list: when a song's turn comes while it is being held, its handle goes away, and the finger
+    // may be lifted anywhere.
+    addEventListener('pointermove', track)
+    addEventListener('pointerup', up)
+    addEventListener('pointercancel', up)
     addEventListener('keydown', key)
     return () => {
       root.removeEventListener('pointerdown', down)
-      root.removeEventListener('pointermove', track)
-      root.removeEventListener('pointerup', up)
-      root.removeEventListener('pointercancel', up)
+      removeEventListener('pointermove', track)
+      removeEventListener('pointerup', up)
+      removeEventListener('pointercancel', up)
       removeEventListener('keydown', key)
       if (drag) cancelAnimationFrame(drag.frame)
     }

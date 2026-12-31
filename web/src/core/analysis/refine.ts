@@ -135,7 +135,8 @@ function drift(t: Float64Array, step: number): Float64Array {
 function splitAtJumps(t: Float64Array, step: number, from: number, to: number): [number, number][] {
   const d = drift(t.subarray(from, to), step)
   const side = 8
-  const jump = (i: number) => (i < side || i + side > d.length ? 0 : Math.abs(median([...d.subarray(i, i + side)]) - median([...d.subarray(i - side, i)])))
+  const jump = (i: number) =>
+    i < side || i + side > d.length ? 0 : Math.abs(median([...d.subarray(i, i + side)]) - median([...d.subarray(i - side, i)]))
   const out: [number, number][] = []
   let start = 0
   for (let i = side; i + side <= d.length; i++) {
@@ -216,7 +217,8 @@ function played(x: Attacks, t: Float64Array): Float64Array {
     }
     // The beat's own attack, when it has one within 14 ms of where the others put it.
     let best = -1
-    for (let k = Math.max(1, Math.ceil(around - 4)); k <= Math.min(size - 2, Math.floor(around + 4)); k++) if (own[k] >= own[k - 1] && own[k] >= own[k + 1] && own[k] > (best < 0 ? 0.15 : own[best])) best = k
+    for (let k = Math.max(1, Math.ceil(around - 4)); k <= Math.min(size - 2, Math.floor(around + 4)); k++)
+      if (own[k] >= own[k - 1] && own[k] >= own[k + 1] && own[k] > (best < 0 ? 0.15 : own[best])) best = k
     const where = best < 0 ? around : best + parabola(own, best)
     hits[i] = t[i] + (lo + where) / LEVEL_RATE
     trust[i] = best < 0 ? 0.2 : 1
@@ -265,7 +267,12 @@ function lineAround(t: Float64Array, w: Float64Array, i: number, reach: number):
 // ---- the whole song ---------------------------------------------------------------------------------------------------
 
 /** Counts on at the edge tempo to the start and the end of the song, so every moment of it belongs to a bar. */
-function extend(beats: Float64Array, position: Uint8Array, perBar: number, durationSec: number): { beats: Float64Array; position: Uint8Array } {
+function extend(
+  beats: Float64Array,
+  position: Uint8Array,
+  perBar: number,
+  durationSec: number,
+): { beats: Float64Array; position: Uint8Array } {
   const n = beats.length
   const span = Math.min(8, n - 1)
   const first = (beats[span] - beats[0]) / span

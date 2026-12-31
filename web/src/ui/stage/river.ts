@@ -1,4 +1,4 @@
-import type { Analysis } from '../../core/analysis/analyze.ts'
+import { hasPulse, type Analysis } from '../../core/analysis/analyze.ts'
 import { SAMPLE_RATE } from '../../core/audio.ts'
 import { sourceTime } from '../../core/mix/director.ts'
 import { beatAt, type CompiledSet } from '../../core/mix/set.ts'
@@ -63,7 +63,7 @@ export class River {
       let lead = 0
       for (let i = 0; i < songs.length; i++) if (set.spans[i]?.alone <= now) lead = i
       const a = songs[lead].analysis
-      if (!a.sketch && now < set.timeline.length) {
+      if (hasPulse(a) && now < set.timeline.length) {
         const beat = beatAt(a, sourceTime(set, lead, now))
         phase = beat - Math.floor(beat)
         bass = Math.max(this.level[0], this.level[1])
@@ -75,7 +75,19 @@ export class River {
   }
 
   /** One song: both banks while it is alone, its own while it is being mixed. */
-  private ribbon(g: CanvasRenderingContext2D, scene: RiverScene, i: number, from: number, to: number, now: number, x: (f: number) => number, needle: number, middle: number, half: number, perSecond: number): void {
+  private ribbon(
+    g: CanvasRenderingContext2D,
+    scene: RiverScene,
+    i: number,
+    from: number,
+    to: number,
+    now: number,
+    x: (f: number) => number,
+    needle: number,
+    middle: number,
+    half: number,
+    perSecond: number,
+  ): void {
     const { set, songs } = scene
     const { analysis, wave, ink } = songs[i]
     if (!wave || wave.length === 0) return
@@ -105,13 +117,21 @@ export class River {
   }
 
   /** A dot on the 1 of every bar, a bigger one where a 16-bar block starts. */
-  private beats(g: CanvasRenderingContext2D, scene: RiverScene, first: number, last: number, x: (f: number) => number, middle: number, needle: number): void {
+  private beats(
+    g: CanvasRenderingContext2D,
+    scene: RiverScene,
+    first: number,
+    last: number,
+    x: (f: number) => number,
+    middle: number,
+    needle: number,
+  ): void {
     const { set, songs } = scene
     g.fillStyle = CREAM
     g.beginPath()
     for (let i = 0; i < songs.length; i++) {
       const a = songs[i].analysis
-      if (a.sketch) continue
+      if (!hasPulse(a)) continue
       const from = Math.max(first, set.spans[i].alone)
       const to = Math.min(last, set.spans[i + 1]?.alone ?? set.spans[i].ends)
       if (from >= to) continue
@@ -129,7 +149,17 @@ export class River {
   }
 
   /** What is coming, written on the water: the next song's name where it comes in, the trick where the hands change. */
-  private signs(g: CanvasRenderingContext2D, scene: RiverScene, first: number, last: number, x: (f: number) => number, middle: number, half: number, w: number, needle: number): void {
+  private signs(
+    g: CanvasRenderingContext2D,
+    scene: RiverScene,
+    first: number,
+    last: number,
+    x: (f: number) => number,
+    middle: number,
+    half: number,
+    w: number,
+    needle: number,
+  ): void {
     const { set, songs, transitions } = scene
     for (let i = 0; i < transitions.length; i++) {
       const enters = set.spans[i + 1].enters
@@ -142,7 +172,13 @@ export class River {
       const above = middle - half - 11
       // The name goes under with its song.
       g.globalAlpha = Math.min(1, Math.max(0, 1 + (x(enters) - needle) / 70))
-      write(g, title.toUpperCase(), x(enters), up ? above : below, { colour: ink.main, size: 14, weight: 800, condensed: true, most: Math.max(60, w * 0.6) })
+      write(g, title.toUpperCase(), x(enters), up ? above : below, {
+        colour: ink.main,
+        size: 14,
+        weight: 800,
+        condensed: true,
+        most: Math.max(60, w * 0.6),
+      })
       g.globalAlpha = 1
       const cut = x(swap)
       paintCut(g, cut, middle, half)
@@ -158,7 +194,10 @@ export class River {
       g.strokeStyle = `rgb(120 146 184 / ${0.5 - Math.abs(line) * 0.17})`
       g.beginPath()
       for (let px = needle; px <= w + 8; px += 8) {
-        const y = middle + line * half * 0.3 + Math.sin(px * 0.021 + time * (0.7 + line * 0.13) + line) * (4 - Math.abs(line)) * Math.min(1, (px - needle) / 60)
+        const y =
+          middle +
+          line * half * 0.3 +
+          Math.sin(px * 0.021 + time * (0.7 + line * 0.13) + line) * (4 - Math.abs(line)) * Math.min(1, (px - needle) / 60)
         if (px === needle) g.moveTo(px, y)
         else g.lineTo(px, y)
       }

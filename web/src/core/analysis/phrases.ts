@@ -26,7 +26,13 @@ const cutCost = (after: number) => (after === 8 ? 2 : after === 4 || after === 1
 
 export function findPhrases(bars: Bars): Phrases {
   const n = bars.count
-  if (n < 12) return { position: Uint8Array.from({ length: n }, (_, i) => i % BLOCK), change: new Float32Array(n), certainty: 0, blockCertainty: 0 }
+  if (n < 12)
+    return {
+      position: Uint8Array.from({ length: n }, (_, i) => i % BLOCK),
+      change: new Float32Array(n),
+      certainty: 0,
+      blockCertainty: 0,
+    }
   const rows = features(bars)
   const change = evidence(rows)
   const position = layBlocks(change)
@@ -36,7 +42,7 @@ export function findPhrases(bars: Bars): Phrases {
   const nullPhrase: number[] = []
   const nullBlock: number[] = []
   let seed = 16
-  const random = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+  const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
   for (let run = 0; run < 24; run++) {
     const order = Array.from({ length: n }, (_, i) => i)
     for (let i = n - 1; i > 0; i--) {
@@ -94,14 +100,33 @@ function features(b: Bars): Rows {
 
 function shuffled(r: Rows, order: number[]): Rows {
   const pick = (x: Float64Array) => Float64Array.from(order, (i) => x[i])
-  return { loud: pick(r.loud), low: pick(r.low), high: pick(r.high), lowStep: pick(r.lowStep), highStep: pick(r.highStep), notes: order.map((i) => r.notes[i]), colour: order.map((i) => r.colour[i]) }
+  return {
+    loud: pick(r.loud),
+    low: pick(r.low),
+    high: pick(r.high),
+    lowStep: pick(r.lowStep),
+    highStep: pick(r.highStep),
+    notes: order.map((i) => r.notes[i]),
+    colour: order.map((i) => r.colour[i]),
+  }
 }
 
-const SPANS: [number, number][] = [[1, 0.5], [2, 1], [4, 1], [8, 0.7]]
+const SPANS: [number, number][] = [
+  [1, 0.5],
+  [2, 1],
+  [4, 1],
+  [8, 0.7],
+]
 
 function evidence(r: Rows): Float64Array {
   const n = r.loud.length
-  const sd = { loud: deviation(r.loud), low: deviation(r.low), high: deviation(r.high), lowStep: deviation(r.lowStep), highStep: deviation(r.highStep) }
+  const sd = {
+    loud: deviation(r.loud),
+    low: deviation(r.low),
+    high: deviation(r.high),
+    lowStep: deviation(r.lowStep),
+    highStep: deviation(r.highStep),
+  }
   const again = zscore(repetition(r))
   const total = SPANS.reduce((a, [, w]) => a + w, 0)
   const raw = new Float64Array(n)
@@ -111,7 +136,13 @@ function evidence(r: Rows): Float64Array {
     for (const [span, w] of SPANS) {
       if (i - span < 0 || i + span > n) continue
       const jump = (x: Float64Array) => Math.abs(average(x, i, i + span) - average(x, i - span, i))
-      sum += w * (jump(r.loud) / sd.loud + jump(r.low) / sd.low + 0.7 * (jump(r.high) / sd.high) + 0.8 * distance(r.notes, i, span) + 0.8 * distance(r.colour, i, span))
+      sum +=
+        w *
+        (jump(r.loud) / sd.loud +
+          jump(r.low) / sd.low +
+          0.7 * (jump(r.high) / sd.high) +
+          0.8 * distance(r.notes, i, span) +
+          0.8 * distance(r.colour, i, span))
       weight += w
     }
     let v = weight > 0 ? (sum * total) / weight : 0

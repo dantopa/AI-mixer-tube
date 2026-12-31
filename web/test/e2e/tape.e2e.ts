@@ -19,8 +19,24 @@ declare global {
 
 let app: { url: string; browser: Browser; stop: () => Promise<void> }
 const songs: Record<string, Song> = {
-  'uno.wav': playSong({ bpm: 92, seed: 3, arrangement: [['verse', 8], ['chorus', 8], ['outro', 8]] }),
-  'dos.wav': playSong({ bpm: 95, seed: 9, root: 5, arrangement: [['intro', 8], ['chorus', 16]] }),
+  'uno.wav': playSong({
+    bpm: 92,
+    seed: 3,
+    arrangement: [
+      ['verse', 8],
+      ['chorus', 8],
+      ['outro', 8],
+    ],
+  }),
+  'dos.wav': playSong({
+    bpm: 95,
+    seed: 9,
+    root: 5,
+    arrangement: [
+      ['intro', 8],
+      ['chorus', 16],
+    ],
+  }),
 }
 beforeAll(async () => {
   app = await serve()
@@ -42,9 +58,20 @@ describe('saving the set', () => {
     const stage = await Stage.open(app.browser, app.url)
     const { page } = stage
     await stage.choose(Object.entries(songs).map(([name, song]) => wavFile(name, song)))
-    await page.waitForFunction(() => window.booth.songs.value.every((s) => window.booth.analysisOf(s.id)) && window.booth.plan.value?.transitions.length === 1, null, { timeout: 45_000 })
+    await page.waitForFunction(
+      () => window.booth.songs.value.every((s) => window.booth.analysisOf(s.id)) && window.booth.plan.value?.transitions.length === 1,
+      null,
+      { timeout: 45_000 },
+    )
     await page.waitForTimeout(300)
-    const known = await pull(stage, () => ({ songs: window.booth.plan.value!.songs.map((id) => ({ id, file: `${window.booth.songs.value.find((s) => s.id === id)!.title}.wav`, analysis: window.booth.analysisOf(id)! })), transitions: window.booth.plan.value!.transitions }))
+    const known = await pull(stage, () => ({
+      songs: window.booth.plan.value!.songs.map((id) => ({
+        id,
+        file: `${window.booth.songs.value.find((s) => s.id === id)!.title}.wav`,
+        analysis: window.booth.analysisOf(id)!,
+      })),
+      transitions: window.booth.plan.value!.transitions,
+    }))
     const { timeline } = compileSet(known.songs as { id: string; analysis: Analysis }[], known.transitions)
     const shelf = Object.fromEntries(known.songs.map(({ id, file }) => [id, compact(songs[file].left, songs[file].right)]))
     const renderer = new SetRenderer(timeline, (id) => shelf[id])
@@ -58,7 +85,8 @@ describe('saving the set', () => {
     let worst = 0
     for (let i = 0; i + HOP <= timeline.length; i += HOP) {
       renderer.render(l, r)
-      for (let k = 0; k < HOP; k++) worst = Math.max(worst, Math.abs(l[k] - pcm[2 * (i + k)] / 32768), Math.abs(r[k] - pcm[2 * (i + k) + 1] / 32768))
+      for (let k = 0; k < HOP; k++)
+        worst = Math.max(worst, Math.abs(l[k] - pcm[2 * (i + k)] / 32768), Math.abs(r[k] - pcm[2 * (i + k) + 1] / 32768))
     }
     expect(worst).toBeLessThan(2 / 32768)
 

@@ -12,7 +12,40 @@ export function plain(text: string): string {
 }
 
 /** Words that say nothing about who is playing: "Los Palmeras" and "Los Mirlos" share only one of these. */
-const FILLER = new Set(['los', 'las', 'la', 'el', 'lo', 'the', 'a', 'dj', 'mc', 'grupo', 'banda', 'orquesta', 'y', 'and', 'e', 'de', 'del', 'con', 'with', 'x', 'vs', 'feat', 'ft', 'featuring', 'su', 'sus', 'his', 'her', 'official', 'oficial', 'topic', 'vevo'])
+const FILLER = new Set([
+  'los',
+  'las',
+  'la',
+  'el',
+  'lo',
+  'the',
+  'a',
+  'dj',
+  'mc',
+  'grupo',
+  'banda',
+  'orquesta',
+  'y',
+  'and',
+  'e',
+  'de',
+  'del',
+  'con',
+  'with',
+  'x',
+  'vs',
+  'feat',
+  'ft',
+  'featuring',
+  'su',
+  'sus',
+  'his',
+  'her',
+  'official',
+  'oficial',
+  'topic',
+  'vevo',
+])
 
 export function artistWords(names: string[]): Set<string> {
   const words = names.flatMap((n) => plain(n).split(' '))

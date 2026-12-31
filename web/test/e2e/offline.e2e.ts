@@ -23,15 +23,30 @@ describe('without a connection', () => {
     await page.evaluate(async () => {
       const { active, installing, waiting } = await navigator.serviceWorker.ready
       const worker = active ?? waiting ?? installing!
-      if (worker.state !== 'activated') await new Promise<void>((r) => worker.addEventListener('statechange', () => worker.state === 'activated' && r()))
+      if (worker.state !== 'activated')
+        await new Promise<void>((r) => worker.addEventListener('statechange', () => worker.state === 'activated' && r()))
     })
     await page.context().setOffline(true)
     await page.reload()
     await expect.poll(() => page.getByRole('heading', { level: 1 }).textContent()).toContain('Tirale temas')
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true)
-    await stage.choose([wavFile('sola.wav', playSong({ bpm: 95, seed: 9, arrangement: [['intro', 8], ['chorus', 8]] }))])
+    await stage.choose([
+      wavFile(
+        'sola.wav',
+        playSong({
+          bpm: 95,
+          seed: 9,
+          arrangement: [
+            ['intro', 8],
+            ['chorus', 8],
+          ],
+        }),
+      ),
+    ])
     await page.getByRole('button', { name: 'Play', exact: true }).click()
-    await page.waitForFunction(() => window.booth.heard() > 44_100 && window.booth.analysisOf(window.booth.songs.value[0].id), null, { timeout: 40_000 })
+    await page.waitForFunction(() => window.booth.heard() > 44_100 && window.booth.analysisOf(window.booth.songs.value[0].id), null, {
+      timeout: 40_000,
+    })
     expect(await page.evaluate(() => window.booth.analysisOf(window.booth.songs.value[0].id)!.grid.bpm)).toBeCloseTo(95, 0)
     expect(stage.complaints).toEqual([])
     await stage.close()

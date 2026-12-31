@@ -102,7 +102,8 @@ export function matchTrack(track: SourceTrack, known: Iterable<KnownRecording>, 
   const [first, second] = ranked
   // Two recordings that fit equally well (the album has the song twice) are a question, not a coin toss.
   const tied = second !== undefined && first.confidence - second.confidence < 0.02 && first.method === 'names'
-  if (first.confidence >= CONFIRM && !tied) return { kind: 'same', recordingId: first.recordingId, method: first.method, confidence: first.confidence }
+  if (first.confidence >= CONFIRM && !tied)
+    return { kind: 'same', recordingId: first.recordingId, method: first.method, confidence: first.confidence }
   return { kind: 'doubt', suggestions: ranked.slice(0, 5) }
 }
 

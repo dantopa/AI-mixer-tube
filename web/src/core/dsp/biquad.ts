@@ -7,7 +7,13 @@ export interface Biquad {
   a2: number
 }
 
-const from = (b0: number, b1: number, b2: number, a0: number, a1: number, a2: number): Biquad => ({ b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 })
+const from = (b0: number, b1: number, b2: number, a0: number, a1: number, a2: number): Biquad => ({
+  b0: b0 / a0,
+  b1: b1 / a0,
+  b2: b2 / a0,
+  a1: a1 / a0,
+  a2: a2 / a0,
+})
 
 export const BUTTERWORTH = Math.SQRT1_2
 
@@ -32,7 +38,14 @@ export function kWeighting(rate: number): [Biquad, Biquad] {
     const vh = 10 ** (3.999843853973347 / 20)
     const vb = vh ** 0.4996667741545416
     const q = 0.7071752369554196
-    return from(vh + (vb * k) / q + k * k, 2 * (k * k - vh), vh - (vb * k) / q + k * k, 1 + k / q + k * k, 2 * (k * k - 1), 1 - k / q + k * k)
+    return from(
+      vh + (vb * k) / q + k * k,
+      2 * (k * k - vh),
+      vh - (vb * k) / q + k * k,
+      1 + k / q + k * k,
+      2 * (k * k - 1),
+      1 - k / q + k * k,
+    )
   })()
   const k = Math.tan((Math.PI * 38.13547087602444) / rate)
   const q = 0.5003270373238773

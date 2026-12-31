@@ -39,8 +39,18 @@ export default {
     const { song } = await ask(context, 'getSong', { id })
     // ALAC hides inside .m4a like AAC does, and only Safari opens it: being lossless is what gives it away.
     const asItIs = PLAYABLE.has(song.suffix) && !(song.suffix === 'm4a' && song.bitDepth > 0)
-    if (!asItIs) return { kind: 'audio', url: address(context.settings, 'stream', { id, format: 'mp3', maxBitRate: 320 }), mimeType: 'audio/mpeg' }
-    return { kind: 'audio', url: address(context.settings, 'stream', { id, format: 'raw' }), mimeType: song.contentType, sizeBytes: song.size }
+    if (!asItIs)
+      return {
+        kind: 'audio',
+        url: address(context.settings, 'stream', { id, format: 'mp3', maxBitRate: 320 }),
+        mimeType: 'audio/mpeg',
+      }
+    return {
+      kind: 'audio',
+      url: address(context.settings, 'stream', { id, format: 'raw' }),
+      mimeType: song.contentType,
+      sizeBytes: song.size,
+    }
   },
 }
 
@@ -52,7 +62,13 @@ export default {
  * @returns {Promise<any[]>}
  */
 async function find(context, text, from, count) {
-  const { searchResult3: found } = await ask(context, 'search3', { query: text, songCount: count, songOffset: from, artistCount: 0, albumCount: 0 })
+  const { searchResult3: found } = await ask(context, 'search3', {
+    query: text,
+    songCount: count,
+    songOffset: from,
+    artistCount: 0,
+    albumCount: 0,
+  })
   // Some servers leave the list out when it is empty, and some send a lone song without a list.
   return [found?.song ?? []].flat()
 }

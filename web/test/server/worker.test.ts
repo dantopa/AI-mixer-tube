@@ -14,7 +14,12 @@ function state(db: DatabaseSync) {
   return { alarms, storage: { sql, getAlarm: async () => alarms.at(-1) ?? null, setAlarm: async (t: number) => void alarms.push(t) } }
 }
 
-const env = { MB_CONTACT: 'https://proyecto.test', MB_BASE: 'http://replica.test/ws/2', MB_RATE: '50', ASSETS: { fetch: async () => new Response('the app') } }
+const env = {
+  MB_CONTACT: 'https://proyecto.test',
+  MB_BASE: 'http://replica.test/ws/2',
+  MB_RATE: '50',
+  ASSETS: { fetch: async () => new Response('the app') },
+}
 const ask = (o: MusicBrainz, title: string) => o.fetch(new Request(`https://app.test/api/recordings?title=${title}`)).then((r) => r.json())
 
 describe('the backend on Cloudflare', () => {

@@ -20,7 +20,12 @@ export function TouchSheet({ booth }: { booth: Booth }) {
         <legend>Cuánto suena cada tema</legend>
         {STAYS.map(([seconds, name]) => (
           <label key={name}>
-            <input type="radio" name="stay" checked={stay === seconds} onChange={() => (booth.taste.value = { ...booth.taste.value, stay: seconds })} />
+            <input
+              type="radio"
+              name="stay"
+              checked={stay === seconds}
+              onChange={() => (booth.taste.value = { ...booth.taste.value, stay: seconds })}
+            />
             <span>{name}</span>
           </label>
         ))}

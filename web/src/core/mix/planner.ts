@@ -15,8 +15,12 @@ import { MixClock, movesOf, type Style, type Transition } from './transition.ts'
 export interface PlanRequest {
   out: Analysis
   in: Analysis
-  /** Seconds of the outgoing song from which it is free to go (its own entrance is over and nothing of it is committed). */
+  /** Seconds of the outgoing song from which it is free to go: its own entrance is over and it has had a moment to itself. */
   freeFrom: number
+  /** Seconds of it before which nothing can happen at all, moment or not: still coming in, or already mixed. By default, [freeFrom]. */
+  notBefore?: number
+  /** When nothing fits, leave right away instead of playing the song out. */
+  atOnce?: boolean
   /** Seconds of each song the crowd should get, more or less. Infinity = play it out. */
   stay: number
   /** Where the outgoing song came in (seconds of it): [stay] counts from there. */
@@ -76,8 +80,8 @@ export function candidates(request: PlanRequest, count = 6): Plan[] {
   const out = side(request.out)
   const inc = side(request.in)
   const [outStep, inStep] = tempoSteps(request.out.grid.bpm, request.in.grid.bpm)
-  if (request.freeFrom > out.a.bars.start[out.bars]) return [fallback(request, outStep, inStep)]
-  const firstOut = Math.max(1, barAt(out.a, request.freeFrom))
+  // Past the last bar when it is freed after the end: then there is nothing to go through.
+  const firstOut = request.freeFrom > out.a.bars.start[out.bars] ? out.bars + 1 : Math.max(1, barAt(out.a, request.freeFrom))
   const latestIn = Math.min(Math.floor(inc.bars * 0.5), 48 * inStep)
   const drafts: Draft[] = []
   for (let sa = firstOut; sa <= out.bars; sa++) {
@@ -106,11 +110,22 @@ export function candidates(request: PlanRequest, count = 6): Plan[] {
     const known = best.get(d.moment)
     if (known ? plan.score > known.score : plan.score > floor) {
       best.set(d.moment, plan)
-      if (best.size > count) for (const [k, p] of best) if (p.score === worst()) best.delete(k)
+      if (best.size > count) {
+        const last = worst()
+        for (const [k, p] of best) {
+          if (p.score !== last) continue
+          best.delete(k)
+          break
+        }
+      }
       floor = worst()
     }
   }
-  if (best.size === 0) return [fallback(request, outStep, inStep)]
+  if (best.size === 0) {
+    // Short of room, the song gives up its moment alone before the mix is given up.
+    const { notBefore = request.freeFrom } = request
+    return notBefore < request.freeFrom ? candidates({ ...request, freeFrom: notBefore }, count) : [fallback(request, outStep, inStep)]
+  }
   return [...best.values()].sort((x, y) => y.score - x.score)
 }
 
@@ -120,12 +135,28 @@ export function assess(outgoing: Analysis, incoming: Analysis, t: Transition): P
   const inc = side(incoming)
   const tempoOut = beatLength(outgoing, t.outBeat, Math.max(1, t.beats) * t.outStep) * t.outStep
   const tempoIn = beatLength(incoming, t.inBeat, Math.max(1, t.beats) * t.inStep) * t.inStep
-  const perBar = outgoing.grid.beatsPerBar
+  const { perBar } = t
   const barOf = (a: Analysis, beat: number) => nearest(a.bars.beat, beat)
   const sa = barOf(outgoing, t.outBeat + t.swap * t.outStep)
   const sb = barOf(incoming, t.inBeat + t.swap * t.inStep)
-  const facts: PlanFacts = { tempoChange: tempoOut / tempoIn - 1, harmonyClash: 0, onPhrase: Math.min(line(outgoing, sa), sb === 0 ? 0.8 : line(incoming, sb)) >= 0.8, hole: 0, bump: 0, bassless: 0 }
-  if (t.beats >= perBar) simulate(out, inc, t, { style: t.style, before: Math.round(t.swap / perBar), after: Math.round((t.beats - t.swap) / perBar), taste: 0 }, sa, sb, facts)
+  const facts: PlanFacts = {
+    tempoChange: tempoOut / tempoIn - 1,
+    harmonyClash: 0,
+    onPhrase: Math.min(line(outgoing, sa), sb === 0 ? 0.8 : line(incoming, sb)) >= 0.8,
+    hole: 0,
+    bump: 0,
+    bassless: 0,
+  }
+  if (t.beats >= perBar)
+    simulate(
+      out,
+      inc,
+      t,
+      { style: t.style, before: Math.round(t.swap / perBar), after: Math.round((t.beats - t.swap) / perBar), taste: 0 },
+      sa,
+      sb,
+      facts,
+    )
   return facts
 }
 
@@ -171,7 +202,18 @@ interface Draft {
   onPhrase: boolean
 }
 
-function draft(q: PlanRequest, out: Side, inc: Side, outStep: 1 | 2, inStep: 1 | 2, sa: number, sb: number, shape: MixShape, phrase: number, firstOut: number): Draft | null {
+function draft(
+  q: PlanRequest,
+  out: Side,
+  inc: Side,
+  outStep: 1 | 2,
+  inStep: 1 | 2,
+  sa: number,
+  sb: number,
+  shape: MixShape,
+  phrase: number,
+  firstOut: number,
+): Draft | null {
   const perBar = out.a.grid.beatsPerBar
   if (shape.style !== 'echo' && inc.a.grid.beatsPerBar !== perBar) return null
   const fromOut = sa - shape.before * outStep
@@ -179,14 +221,17 @@ function draft(q: PlanRequest, out: Side, inc: Side, outStep: 1 | 2, inStep: 1 |
   const fromIn = sb - shape.before * inStep
   const toIn = sb + shape.after * inStep
   if (fromOut < firstOut || toOut > out.bars || fromIn < 0 || toIn + 16 > inc.bars) return null
+  // A bar with a beat too many, or one short, would leave the 1 of a song on another beat of the other.
+  if (!whole(out.a, fromOut, toOut) || !whole(inc.a, fromIn, toIn)) return null
 
   const beats = (shape.before + shape.after) * perBar
   const transition: Transition = {
     style: shape.style,
-    outBeat: out.a.bars.beat[Math.min(fromOut, out.bars - 1)] + (fromOut === out.bars ? perBar : 0),
+    outBeat: out.a.bars.beat[fromOut],
     inBeat: inc.a.bars.beat[fromIn],
     beats,
     swap: shape.before * perBar,
+    perBar,
     outStep,
     inStep,
     nudge: 0,
@@ -247,7 +292,7 @@ function tryOut(out: Side, inc: Side, d: Draft): Plan {
 
 /** The mix on paper: levels, bass and harmony at four points of every bar, through the real knob curves. */
 function simulate(out: Side, inc: Side, t: Transition, shape: MixShape, sa: number, sb: number, facts: PlanFacts): void {
-  const perBar = out.a.grid.beatsPerBar
+  const { perBar } = t
   const UNIT = 1000
   const clock = new MixClock(Float64Array.from({ length: t.beats + 1 }, (_, i) => i * UNIT))
   const moves = movesOf(t, clock)
@@ -302,7 +347,8 @@ function side(a: Analysis): Side {
   const usual = power.map((x) => quantile(x, 0.7)) as Side['usual']
   const n = a.bars.count
   const drive = Float64Array.from({ length: n }, (_, i) => {
-    const band = (b: number, floor: number) => Math.min(1, Math.max(0, 1 + (10 * Math.log10((power[b][i] + 1e-9) / (usual[b] + 1e-9))) / floor))
+    const band = (b: number, floor: number) =>
+      Math.min(1, Math.max(0, 1 + (10 * Math.log10((power[b][i] + 1e-9) / (usual[b] + 1e-9))) / floor))
     return 0.45 * band(0, 14) + 0.35 * band(1, 14) + 0.2 * band(2, 16)
   })
   const harmony = [1, 2].map((count) => Array.from({ length: n }, (_, i) => chord(a, i, count))) as Side['harmony']
@@ -324,8 +370,14 @@ function line(a: Analysis, bar: number): number {
 
 /** Which song counts double, when one of them does (85 and 170 are the same dance). */
 export function tempoSteps(out: number, into: number): [1 | 2, 1 | 2] {
-  const options: [1 | 2, 1 | 2][] = [[1, 1], [1, 2], [2, 1]]
-  return options.reduce((best, o) => (Math.abs(Math.log(out / o[0] / (into / o[1]))) < Math.abs(Math.log(out / best[0] / (into / best[1]))) - 0.02 ? o : best))
+  const options: [1 | 2, 1 | 2][] = [
+    [1, 1],
+    [1, 2],
+    [2, 1],
+  ]
+  return options.reduce((best, o) =>
+    Math.abs(Math.log(out / o[0] / (into / o[1]))) < Math.abs(Math.log(out / best[0] / (into / best[1]))) - 0.02 ? o : best,
+  )
 }
 
 /** How far apart two songs are for the feet: 0.04 = 4 %, counting half and double time as the same. */
@@ -336,10 +388,22 @@ export function tempoGap(a: number, b: number): number {
 
 /** Nothing fits any more: play it to the end, or to right now when the end has passed, and start the next one clean. */
 function fallback(q: PlanRequest, outStep: 1 | 2, inStep: 1 | 2): Plan {
-  const last = q.out.bars.beat[Math.max(0, q.out.bars.count - 1)] + q.out.grid.beatsPerBar
-  const outBeat = beatTime(q.out, last) >= q.freeFrom ? last : Math.ceil(beatAt(q.out, q.freeFrom))
+  const { grid, bars } = q.out
+  const last = bars.count > 0 ? bars.beat[bars.count] : grid.beats.length - 1
+  const from = q.notBefore ?? q.freeFrom
+  const outBeat = !q.atOnce && beatTime(q.out, last) >= from ? last : Math.ceil(beatAt(q.out, from))
   return {
-    transition: { style: 'echo', outBeat, inBeat: q.in.bars.beat[0], beats: 0, swap: 0, outStep, inStep, nudge: 0 },
+    transition: {
+      style: 'echo',
+      outBeat,
+      inBeat: q.in.bars.beat[0],
+      beats: 0,
+      swap: 0,
+      perBar: grid.beatsPerBar,
+      outStep,
+      inStep,
+      nudge: 0,
+    },
     score: -9,
     facts: { tempoChange: q.in.grid.bpm / q.out.grid.bpm - 1, harmonyClash: 0, onPhrase: false, hole: 0, bump: 0, bassless: 0 },
   }
@@ -382,14 +446,22 @@ const beatLength = (a: Analysis, from: number, count: number) => {
   return (beatTime(a, from + n) - beatTime(a, from)) / n
 }
 
-/** No jump in the count and no change of tempo inside the stretch. */
+/** Every bar from line [from] to line [to] has all its beats and no more. */
+function whole(a: Analysis, from: number, to: number): boolean {
+  const { beat } = a.bars
+  for (let i = from; i < to; i++) if (beat[i + 1] - beat[i] !== a.grid.beatsPerBar) return false
+  return true
+}
+
+/** No change of tempo inside the stretch. */
 function even(a: Analysis, from: number, count: number): boolean {
   const usual = beatLength(a, from, count)
   for (let i = from; i < from + count; i++) if (Math.abs((beatTime(a, i + 1) - beatTime(a, i)) / usual - 1) > 0.07) return false
   return true
 }
 
-const averageOf = (x: Float64Array, from: number, count: number) => (count === 1 ? (x[from] ?? 0) : ((x[from] ?? 0) + (x[from + 1] ?? 0)) / 2)
+const averageOf = (x: Float64Array, from: number, count: number) =>
+  count === 1 ? (x[from] ?? 0) : ((x[from] ?? 0) + (x[from + 1] ?? 0)) / 2
 
 function average(x: Float64Array, from: number, to: number): number {
   let s = 0

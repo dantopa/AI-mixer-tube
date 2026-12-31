@@ -49,7 +49,14 @@ export class Opener {
       mixBlock: link.track.mixBlock,
       held: this.holds(link),
     }))
-    return { offers, sources: this.registry.states(), chosen: this.catalogue.chosen(r), general: this.registry.general(), mode, neighbours: mode === 'deck' ? this.sourcesOf(neighbours) : [] }
+    return {
+      offers,
+      sources: this.registry.states(),
+      chosen: this.catalogue.chosen(r),
+      general: this.registry.general(),
+      mode,
+      neighbours: mode === 'deck' ? this.sourcesOf(neighbours) : [],
+    }
   }
 
   async forDeck(id: string, { audio: wanted, neighbours, signal, onProgress }: DeckRequest): Promise<DeckAudio> {
@@ -74,7 +81,9 @@ export class Opener {
           changed = true
           continue
         }
-        const sealed = this.gate.admit(bytes, { audio, source: sourceId, notice: this.notice(q, sourceId, troubles) }, () => this.refusal(r, link, neighbours))
+        const sealed = this.gate.admit(bytes, { audio, source: sourceId, notice: this.notice(q, sourceId, troubles) }, () =>
+          this.refusal(r, link, neighbours),
+        )
         this.delivered.set(r.id, sourceId)
         return sealed
       } catch (e) {
@@ -122,7 +131,11 @@ export class Opener {
 
   // ---- getting the bytes ----------------------------------------------------------------------------------------------
 
-  private async bytes(link: Link, signal: AbortSignal, onProgress?: (share: number) => void): Promise<{ bytes: ArrayBuffer; audio: string }> {
+  private async bytes(
+    link: Link,
+    signal: AbortSignal,
+    onProgress?: (share: number) => void,
+  ): Promise<{ bytes: ArrayBuffer; audio: string }> {
     const kept = link.audio && (await this.keeper.get(link.audio))
     if (kept) return { bytes: kept, audio: link.audio! }
     const { connector } = this.registry.get(link.sourceId)!
@@ -134,19 +147,35 @@ export class Opener {
     return { bytes, audio }
   }
 
-  private async whole(connector: SourceConnector, link: Link, signal: AbortSignal, onProgress?: (share: number) => void): Promise<{ blob: Blob; atHand: boolean }> {
+  private async whole(
+    connector: SourceConnector,
+    link: Link,
+    signal: AbortSignal,
+    onProgress?: (share: number) => void,
+  ): Promise<{ blob: Blob; atHand: boolean }> {
     const wait = impatient(signal)
     const progress = (received: number, total?: number) => {
       wait.alive()
       if (total) onProgress?.(Math.min(1, received / total))
     }
     try {
-      const playable = await racing(connector.getPlayable(link.track.id, { purpose: 'deck', signal: wait.signal, onProgress: progress }), wait.signal)
+      const playable = await racing(
+        connector.getPlayable(link.track.id, { purpose: 'deck', signal: wait.signal, onProgress: progress }),
+        wait.signal,
+      )
       // Whatever the connector claims, what sounds in somebody else's player never enters a deck.
       if (playable.kind === 'external-player') throw new Refused('no-mixing')
       if (playable.kind === 'blob') return { blob: playable.blob, atHand: playable.atHand ?? false }
       wait.done()
-      return { blob: await download(playable.url, { signal, onProgress: progress, sizeBytes: playable.sizeBytes ?? link.track.sizeBytes, fetch: this.fetch }), atHand: false }
+      return {
+        blob: await download(playable.url, {
+          signal,
+          onProgress: progress,
+          sizeBytes: playable.sizeBytes ?? link.track.sizeBytes,
+          fetch: this.fetch,
+        }),
+        atHand: false,
+      }
     } finally {
       wait.done()
     }
@@ -163,7 +192,10 @@ export class Opener {
     return this.twice(signal, async () => {
       const wait = impatient(signal)
       try {
-        const playable = await racing(connector.getPlayable(link.track.id, { purpose: 'listen', signal: wait.signal, onProgress: wait.alive }), wait.signal)
+        const playable = await racing(
+          connector.getPlayable(link.track.id, { purpose: 'listen', signal: wait.signal, onProgress: wait.alive }),
+          wait.signal,
+        )
         if (playable.kind === 'external-player') throw new SourceError('unsupported-format', 'it only sounds in its own player')
         if (playable.kind === 'blob') return local(playable.blob)
         // An <audio> element would fail later and without a word, when there is nobody left to go on to the next source.
@@ -182,7 +214,8 @@ export class Opener {
     } catch (e) {
       if (signal.aborted || e instanceof Refused) throw e
       const { code, retryAfterMs = 0 } = asSourceError(e)
-      const curable = code === 'unauthorised' || code === 'offline' || code === 'broken' || (code === 'rate-limited' && retryAfterMs <= WORTH_WAITING_MS)
+      const curable =
+        code === 'unauthorised' || code === 'offline' || code === 'broken' || (code === 'rate-limited' && retryAfterMs <= WORTH_WAITING_MS)
       if (!curable) throw e
       if (retryAfterMs) await racing(new Promise((r) => setTimeout(r, retryAfterMs)), signal)
       return f()
@@ -206,7 +239,9 @@ export class Opener {
   private notice(q: Question, used: SourceId, troubles: Trouble[]): string | undefined {
     const order = preference(q)
     const before = order.slice(0, order.indexOf(used))
-    const news = before.flatMap((id) => troubles.find((t) => t.sourceId === id && (!t.known || (t.known !== 'off' && SCOPES.some((s) => q.chosen[s] === id)))) ?? [])[0]
+    const news = before.flatMap(
+      (id) => troubles.find((t) => t.sourceId === id && (!t.known || (t.known !== 'off' && SCOPES.some((s) => q.chosen[s] === id)))) ?? [],
+    )[0]
     return news && playingFrom(this.name(used), this.name(news.sourceId), news.why)
   }
 

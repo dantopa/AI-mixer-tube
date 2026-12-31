@@ -1,4 +1,12 @@
-import { CONTRACT_VERSION, type Capabilities, type ConnectionStatus, type Handover, type Playable, type SourceConnector, type SourceTrack } from '../../contract.ts'
+import {
+  CONTRACT_VERSION,
+  type Capabilities,
+  type ConnectionStatus,
+  type Handover,
+  type Playable,
+  type SourceConnector,
+  type SourceTrack,
+} from '../../contract.ts'
 import { httpError, SourceError } from '../../errors.ts'
 
 /** `public/sampler/songs.json`: a handful of songs whose licence lets anybody mix and share them. */
@@ -6,7 +14,10 @@ export interface Sampler {
   name: string
   blurb: string
   credit: { text: string; url: string; licence: string }
-  songs: (Pick<SourceTrack, 'id' | 'title' | 'artists' | 'album' | 'year' | 'durationSec' | 'sizeBytes'> & { url: string; cover?: string })[]
+  songs: (Pick<SourceTrack, 'id' | 'title' | 'artists' | 'album' | 'year' | 'durationSec' | 'sizeBytes'> & {
+    url: string
+    cover?: string
+  })[]
 }
 
 /**
@@ -53,7 +64,13 @@ export class Samples implements SourceConnector {
   /** There is nothing to choose: all of them. */
   async pick(): Promise<Handover> {
     const { credit } = this.list
-    const tracks = this.list.songs.map(({ url: _, cover, ...song }): SourceTrack => ({ ...song, ...(cover && { artworkUrl: this.at(cover) }), mimeType: 'audio/mpeg', playable: true, credit }))
+    const tracks = this.list.songs.map(({ url: _, cover, ...song }): SourceTrack => ({
+      ...song,
+      ...(cover && { artworkUrl: this.at(cover) }),
+      mimeType: 'audio/mpeg',
+      playable: true,
+      credit,
+    }))
     return { tracks, refused: [] }
   }
 

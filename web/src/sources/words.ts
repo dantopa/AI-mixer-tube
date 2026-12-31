@@ -42,7 +42,8 @@ export function cannotMix(reasons: { name: string; why: string }[], listenable: 
   return `No lo puedo mezclar. ${each}.${listenable ? ' Pero escucharlo, se puede.' : ''}`
 }
 
-export const cannotListen = (reasons: { name: string; why: string }[]) => `No lo puedo hacer sonar. ${reasons.map((r) => `${r.name}: ${r.why}`).join('. ')}.`
+export const cannotListen = (reasons: { name: string; why: string }[]) =>
+  `No lo puedo hacer sonar. ${reasons.map((r) => `${r.name}: ${r.why}`).join('. ')}.`
 
 export const EXPIRED = 'Se venció el permiso. Un toque y sigue.'
 export const OF_YOURS = 'Una fuente que agregaste vos.'

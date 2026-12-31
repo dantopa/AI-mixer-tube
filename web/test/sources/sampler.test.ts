@@ -6,7 +6,10 @@ const answer = (body: unknown, status = 200) => (async () => new Response(JSON.s
 
 describe('the samples', () => {
   it('come all at once, with their credit, and are played from where the list says', async () => {
-    const samples = (await Samples.open('https://app.example/dj/sampler/songs.json', answer({ ...shipped, songs: [{ ...shipped.songs[0], url: 'uno.mp3' }, shipped.songs[1]] })))!
+    const samples = (await Samples.open(
+      'https://app.example/dj/sampler/songs.json',
+      answer({ ...shipped, songs: [{ ...shipped.songs[0], url: 'uno.mp3' }, shipped.songs[1]] }),
+    ))!
     const { tracks } = await samples.pick()
     expect(tracks).toHaveLength(2)
     for (const t of tracks) expect(t).toMatchObject({ playable: true, credit: { licence: 'CC BY 4.0' } })
@@ -17,7 +20,9 @@ describe('the samples', () => {
 
   it('are not there when the app was published without them', async () => {
     expect(await Samples.open('https://app.example/sampler/songs.json', answer({}, 404))).toBeNull()
-    expect(await Samples.open('https://app.example/sampler/songs.json', (async () => Promise.reject(new TypeError('failed'))) as typeof fetch)).toBeNull()
+    expect(
+      await Samples.open('https://app.example/sampler/songs.json', (async () => Promise.reject(new TypeError('failed'))) as typeof fetch),
+    ).toBeNull()
   })
 
   it('ship with a licence that allows mixing', () => {

@@ -1,15 +1,17 @@
 import { useSignal } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import type { Booth } from '../../app/booth.ts'
-import { moveIn, moveOut, possible, reshape, restyle, shapeOf } from '../../core/mix/edit.ts'
+import { SAMPLE_RATE } from '../../core/audio.ts'
+import { landsAt, moveIn, moveOut, possible, reshape, restyle, shapeOf } from '../../core/mix/edit.ts'
 import type { PlanFacts } from '../../core/mix/planner.ts'
+import { beatTime } from '../../core/mix/set.ts'
 import { STYLES, type Transition } from '../../core/mix/transition.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
 import { inksOf } from '../inks.ts'
 import { close } from '../sheets.ts'
 import { Zip } from '../stage/Zip.tsx'
-import { bars, percent, plainTitle, STYLE_NAMES, STYLE_TELLS } from '../words.ts'
+import { bars, doing, percent, plainTitle, STYLE_NAMES, STYLE_TELLS } from '../words.ts'
 
 /** Seconds of the old song heard before the change when trying it. */
 const LEAD_IN = 4
@@ -26,7 +28,7 @@ export function JointSheet({ booth, from, to }: { booth: Booth; from: string; to
   }, [])
   const songs = booth.songs.value
   const [a, b] = [songs.find((s) => s.id === from), songs.find((s) => s.id === to)]
-  const [out, into] = [booth.analysisOf(from), booth.analysisOf(to)]
+  const [out, into] = [booth.playsWith(from), booth.playsWith(to)]
   if (!plan || index < 0 || !a || !b || !out || !into) {
     return (
       <Sheet title="El enganche" onClose={close}>
@@ -37,19 +39,23 @@ export function JointSheet({ booth, from, to }: { booth: Booth; from: string; to
   const t = plan.transitions[index]
   const change = booth.changes.value[index]
   const inks = inksOf(songs)
-  const now = booth.now.value
-  // What has been heard, or is being mixed right now, only changes if it is played again.
-  const heard = index < now.index || (index === now.index && (now.mixing !== null || (now.nextIn !== null && now.nextIn < 2.5)))
-
-  const again = () => (listening.value || heard ? LEAD_IN : undefined)
+  const { fixed } = booth.now.value
+  // The song that leaves cannot do it before it has finished coming in.
+  const landed = landsAt(plan.transitions[index - 1], out)
+  const leaves = (next: Transition) => plan.spans[index].alone + (beatTime(out, next.outBeat) - landed) * SAMPLE_RATE
+  // What is already in the mix only changes if it is played again.
+  const again = (next?: Transition) =>
+    listening.value || index < fixed || (next && leaves(next) < booth.fixedUntil()) ? LEAD_IN : undefined
+  const lost = [a, b].find((s) => booth.hearing.value.get(s.id)?.state === 'failed')
+  const stuck = lost !== undefined && !out.beatless
   const listen = () => {
     listening.value = true
     booth.hearChange(change, LEAD_IN)
     if (!booth.playing.value) void booth.play()
   }
+  const can = (next: Transition) => possible(next, out, into, landed)
   const set = (next: Transition) => {
-    if (!possible(next, out, into)) return
-    booth.wish(from, to, { fixed: next }, again())
+    if (can(next)) booth.wish(from, to, { fixed: next }, again(next))
   }
   const another = async () => {
     // Each idea once, in the DJ's own order; then around again.
@@ -66,23 +72,48 @@ export function JointSheet({ booth, from, to }: { booth: Booth; from: string; to
   const resize = (n: number) => reshape(t, shape.after === 0 ? n : Math.ceil(n / 2), shape.after === 0 ? 0 : Math.floor(n / 2))
   const shorter = lengths.filter((n) => n < total).at(-1)
   const longer = lengths.find((n) => n > total)
-  const can = (next: Transition) => possible(next, out, into)
+  const slide = (move: typeof moveOut, song: typeof out, by: number) => {
+    const next = move(t, by, song)
+    return can(next) ? () => set(next) : undefined
+  }
 
   return (
     <Sheet title="El enganche" onClose={close} wide>
-      <Zip booth={booth} index={index} inks={[inks.get(from)!, inks.get(to)!]} onSlide={(song, n) => set(song === 0 ? moveOut(t, n) : moveIn(t, n))} />
+      <Zip
+        booth={booth}
+        index={index}
+        inks={[inks.get(from)!, inks.get(to)!]}
+        onSlide={(song, n) => set(song === 0 ? moveOut(t, n, out) : moveIn(t, n, into))}
+      />
+      {lost && (
+        <p class="wrong">
+          {plainTitle(lost.title)}: {doing(booth.hearing.value.get(lost.id))}
+        </p>
+      )}
       <div class="try">
-        <button type="button" class="big" onClick={listen}>
+        <button type="button" class="big" disabled={stuck} onClick={listen}>
           <Icon name="ear" /> Escuchar
         </button>
-        <button type="button" class="big ghost" onClick={() => void another()}>
+        <button type="button" class="big ghost" disabled={lost !== undefined} onClick={() => void another()}>
           Probá otro
         </button>
       </div>
       <p class="hint">Arrastrá cualquiera de las dos ondas, o correlas de a un compás:</p>
       <div class="slides">
-        <Slider name={plainTitle(a.title)} role="Se va" ink={inks.get(from)!.main} back={can(moveOut(t, -1)) ? () => set(moveOut(t, -1)) : undefined} on={can(moveOut(t, 1)) ? () => set(moveOut(t, 1)) : undefined} />
-        <Slider name={plainTitle(b.title)} role="Entra" ink={inks.get(to)!.main} back={can(moveIn(t, -1)) ? () => set(moveIn(t, -1)) : undefined} on={can(moveIn(t, 1)) ? () => set(moveIn(t, 1)) : undefined} />
+        <Slider
+          name={plainTitle(a.title)}
+          role="Se va"
+          ink={inks.get(from)!.main}
+          back={slide(moveOut, out, -1)}
+          on={slide(moveOut, out, 1)}
+        />
+        <Slider
+          name={plainTitle(b.title)}
+          role="Entra"
+          ink={inks.get(to)!.main}
+          back={slide(moveIn, into, -1)}
+          on={slide(moveIn, into, 1)}
+        />
       </div>
       <fieldset class="choice">
         <legend>El truco</legend>
@@ -96,9 +127,20 @@ export function JointSheet({ booth, from, to }: { booth: Booth; from: string; to
       </fieldset>
       <div class="steppers">
         {t.beats > 0 && (
-          <Stepper label="Suenan juntos" value={bars(total)} less={shorter !== undefined ? () => set(resize(shorter)) : undefined} more={longer !== undefined && can(resize(longer)) ? () => set(resize(longer)) : undefined} />
+          <Stepper
+            label="Suenan juntos"
+            value={bars(total)}
+            less={shorter !== undefined ? () => set(resize(shorter)) : undefined}
+            more={longer !== undefined && can(resize(longer)) ? () => set(resize(longer)) : undefined}
+          />
         )}
-        <Stepper label="Afinar el que entra" value={`${t.nudge > 0 ? '−' : t.nudge < 0 ? '+' : ''}${Math.abs(Math.round(t.nudge * 1000))} ms`} less={() => set({ ...t, nudge: t.nudge + 0.004 })} more={() => set({ ...t, nudge: t.nudge - 0.004 })} hint="Si los golpes suenan dobles" />
+        <Stepper
+          label="Afinar el que entra"
+          value={`${t.nudge > 0 ? '−' : t.nudge < 0 ? '+' : ''}${Math.abs(Math.round(t.nudge * 1000))} ms`}
+          less={() => set({ ...t, nudge: t.nudge + 0.004 })}
+          more={() => set({ ...t, nudge: t.nudge - 0.004 })}
+          hint="Si los golpes suenan dobles"
+        />
       </div>
       <Verdict facts={plan.facts[index]} t={t} />
       {booth.wishFor(from, to) && (
@@ -134,7 +176,19 @@ function Slider({ name, role, ink, back, on }: { name: string; role: string; ink
   )
 }
 
-function Stepper({ label, value, less, more, hint }: { label: string; value: string; less?: () => void; more?: () => void; hint?: string }) {
+function Stepper({
+  label,
+  value,
+  less,
+  more,
+  hint,
+}: {
+  label: string
+  value: string
+  less?: () => void
+  more?: () => void
+  hint?: string
+}) {
   return (
     <div class="stepper" role="group" aria-label={label}>
       <span>
@@ -157,7 +211,11 @@ function Verdict({ facts, t }: { facts: PlanFacts; t: Transition }) {
   const lines: [good: boolean, text: string][] = []
   lines.push(facts.onPhrase ? [true, 'Cambian de mano donde arranca una frase'] : [false, 'Cambian de mano en el medio de una frase'])
   const bend = Math.abs(facts.tempoChange)
-  if (t.beats > 0 && bend > 0.004) lines.push([bend < 0.06, `El que entra va ${percent(bend).slice(1)} más ${facts.tempoChange > 0 ? 'rápido' : 'lento'}: se llega de a poco`])
+  if (t.beats > 0 && bend > 0.004)
+    lines.push([
+      bend < 0.06,
+      `El que entra va ${percent(bend).slice(1)} más ${facts.tempoChange > 0 ? 'rápido' : 'lento'}: se llega de a poco`,
+    ])
   if (t.beats > 0) {
     lines.push(facts.harmonyClash < 0.35 ? [true, 'Los tonos se llevan bien'] : [false, 'Los tonos se pelean mientras suenan juntos'])
     if (facts.hole > 5) lines.push([false, `Se hace un pozo de ${Math.round(facts.hole)} dB`])

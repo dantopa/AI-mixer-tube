@@ -12,7 +12,12 @@ interface TokenResponse {
 interface Google {
   accounts: {
     oauth2: {
-      initTokenClient(o: { client_id: string; scope: string; callback: (r: TokenResponse) => void; error_callback: (e: { type: string }) => void }): { requestAccessToken(o: { prompt: string }): void }
+      initTokenClient(o: {
+        client_id: string
+        scope: string
+        callback: (r: TokenResponse) => void
+        error_callback: (e: { type: string }) => void
+      }): { requestAccessToken(o: { prompt: string }): void }
       hasGrantedAllScopes(r: TokenResponse, scope: string): boolean
     }
   }
@@ -43,7 +48,23 @@ interface PickerBuilder {
 declare const google: Google
 declare const gapi: { load(name: string, o: { callback: () => void; onerror: () => void }): void }
 
-const TYPES = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/flac', 'audio/x-flac', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/ogg', 'audio/opus', 'audio/aiff', 'audio/x-aiff', 'video/mp4', 'video/quicktime']
+const TYPES = [
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/flac',
+  'audio/x-flac',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/aac',
+  'audio/ogg',
+  'audio/opus',
+  'audio/aiff',
+  'audio/x-aiff',
+  'video/mp4',
+  'video/quicktime',
+]
 
 const title = document.getElementById('title')!
 const text = document.getElementById('text')!
@@ -96,7 +117,12 @@ const load = (src: string) =>
   })
 
 /** Both libraries are loaded before the tap: waiting for them after it would lose the right to open a window. */
-const ready = Promise.all([load('https://accounts.google.com/gsi/client'), load('https://apis.google.com/js/api.js').then(() => new Promise<void>((callback, onerror) => gapi.load('picker', { callback, onerror })))])
+const ready = Promise.all([
+  load('https://accounts.google.com/gsi/client'),
+  load('https://apis.google.com/js/api.js').then(
+    () => new Promise<void>((callback, onerror) => gapi.load('picker', { callback, onerror })),
+  ),
+])
 ready.catch(() => {
   tell('No pude hablar con Google', 'Fijate si hay internet, o si algún bloqueador no lo deja pasar.', 'Probar de nuevo')
   go.disabled = false
@@ -118,7 +144,8 @@ go.onclick = () => {
       // They closed Google's window: this one stays, in case it was a slip.
       error_callback: ({ type }) => {
         away = false
-        if (type === 'popup_failed_to_open') tell('El navegador frenó la ventana', 'Dejá que esta página abra ventanas y probá otra vez.', 'Probar de nuevo')
+        if (type === 'popup_failed_to_open')
+          tell('El navegador frenó la ventana', 'Dejá que esta página abra ventanas y probá otra vez.', 'Probar de nuevo')
       },
     })
     .requestAccessToken({ prompt: '' })
@@ -136,7 +163,10 @@ function granted(r: TokenResponse): void {
 function choose(token: string): void {
   const { picker } = google
   // Without permission over the whole Drive there are no thumbnails: Google recommends the list.
-  const view = new picker.DocsView(picker.ViewId.DOCS).setMimeTypes(TYPES.join(',')).setIncludeFolders(true).setMode(picker.DocsViewMode.LIST)
+  const view = new picker.DocsView(picker.ViewId.DOCS)
+    .setMimeTypes(TYPES.join(','))
+    .setIncludeFolders(true)
+    .setMode(picker.DocsViewMode.LIST)
   new picker.PickerBuilder()
     .addView(view)
     .enableFeature(picker.Feature.MULTISELECT_ENABLED)
@@ -149,7 +179,13 @@ function choose(token: string): void {
       if (action !== picker.Action.PICKED) return
       say({
         type: 'songs',
-        files: docs.map(({ id, name, mimeType, sizeBytes, resourceKey }) => ({ id, name, mimeType, ...(sizeBytes && { sizeBytes: Number(sizeBytes) }), ...(resourceKey && { resourceKey }) })),
+        files: docs.map(({ id, name, mimeType, sizeBytes, resourceKey }) => ({
+          id,
+          name,
+          mimeType,
+          ...(sizeBytes && { sizeBytes: Number(sizeBytes) }),
+          ...(resourceKey && { resourceKey }),
+        })),
       })
     })
     .build()

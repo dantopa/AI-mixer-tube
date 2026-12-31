@@ -25,7 +25,13 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
       {now.state === 'recording' ? (
         <>
           <p class="lead">Lo está grabando de punta a punta. Podés seguir escuchando.</p>
-          <div class="recording" style={{ '--at': now.share }} role="progressbar" aria-label="Grabando" aria-valuenow={Math.round(now.share * 100)}>
+          <div
+            class="recording"
+            style={{ '--at': now.share }}
+            role="progressbar"
+            aria-label="Grabando"
+            aria-valuenow={Math.round(now.share * 100)}
+          >
             <img src={face} alt="" width="54" height="44" />
           </div>
           <div class="actions">
@@ -49,7 +55,12 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
               <Icon name="save" /> Bajarlo
             </button>
           </div>
-          {credited.length > 0 && <p class="credit">Si lo compartís, nombrá a: {credited.map((s) => s.credit!.text + (s.credit!.licence ? ` (${s.credit!.licence})` : '')).join('; ')}.</p>}
+          {credited.length > 0 && (
+            <p class="credit">
+              Si lo compartís, nombrá a:{' '}
+              {credited.map((s) => s.credit!.text + (s.credit!.licence ? ` (${s.credit!.licence})` : '')).join('; ')}.
+            </p>
+          )}
           <div class="actions">
             <button type="button" onClick={() => tape.cancel()}>
               <Icon name="back" /> Grabar otro
@@ -59,7 +70,10 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
       ) : (
         <>
           <p class="lead">
-            {plan && plan.songs.length > 0 ? `${plan.songs.length === 1 ? 'Un tema' : `${plan.songs.length} temas`}, ${clock(plan.length / SAMPLE_RATE)} de corrido.` : 'Todavía no hay nada para grabar.'} Queda tal cual suena acá, con tus retoques.
+            {plan && plan.songs.length > 0
+              ? `${plan.songs.length === 1 ? 'Un tema' : `${plan.songs.length} temas`}, ${clock(plan.length / SAMPLE_RATE)} de corrido.`
+              : 'Todavía no hay nada para grabar.'}{' '}
+            Queda tal cual suena acá, con tus retoques.
           </p>
           <fieldset class="choice">
             <legend>En qué formato</legend>
@@ -74,7 +88,11 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
                 <span>{name}</span>
               </label>
             ))}
-            <p>{format.value === 'mp3' ? 'Liviano y suena en todos lados.' : 'Sin comprimir, para seguir trabajándolo. Pesa unas diez veces más.'}</p>
+            <p>
+              {format.value === 'mp3'
+                ? 'Liviano y suena en todos lados.'
+                : 'Sin comprimir, para seguir trabajándolo. Pesa unas diez veces más.'}
+            </p>
           </fieldset>
           {now.state === 'failed' && <p class="wrong">No se pudo grabar. Fijate que haya lugar en el aparato y probá de nuevo.</p>}
           <div class="try">
@@ -89,4 +107,5 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
   )
 }
 
-const size = (bytes: number) => (bytes > 1e9 ? `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`)
+const size = (bytes: number) =>
+  bytes > 1e9 ? `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`

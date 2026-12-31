@@ -31,7 +31,14 @@ export function SourcesSheet({ booth }: { booth: Booth }) {
       {library.trouble() && <p class="wrong">{library.trouble()}</p>}
       <ul class="sources">
         {sources.map((s, i) => (
-          <SourceRow key={s.id} source={s} library={library} booth={booth} up={i > 0 ? () => move(i, -1) : undefined} down={i < sources.length - 1 ? () => move(i, 1) : undefined} />
+          <SourceRow
+            key={s.id}
+            source={s}
+            library={library}
+            booth={booth}
+            up={i > 0 ? () => move(i, -1) : undefined}
+            down={i < sources.length - 1 ? () => move(i, 1) : undefined}
+          />
         ))}
       </ul>
       {doubts.length > 0 && (
@@ -65,7 +72,10 @@ export function SourcesSheet({ booth }: { booth: Booth }) {
           )}
           {loose.length > 0 && (
             <button type="button" onClick={() => (sure.value ? void forgetAll() : (sure.value = true))}>
-              <Icon name="close" /> {sure.value ? `Sí, olvidar ${loose.length}` : `Olvidar ${loose.length === 1 ? 'el tema que no está' : `los ${loose.length} temas que no están`} en el enganchado`}
+              <Icon name="close" />{' '}
+              {sure.value
+                ? `Sí, olvidar ${loose.length}`
+                : `Olvidar ${loose.length === 1 ? 'el tema que no está' : `los ${loose.length} temas que no están`} en el enganchado`}
             </button>
           )}
         </div>
@@ -74,7 +84,19 @@ export function SourcesSheet({ booth }: { booth: Booth }) {
   )
 }
 
-function SourceRow({ source: s, library, booth, up, down }: { source: Source; library: Library; booth: Booth; up?: () => void; down?: () => void }) {
+function SourceRow({
+  source: s,
+  library,
+  booth,
+  up,
+  down,
+}: {
+  source: Source
+  library: Library
+  booth: Booth
+  up?: () => void
+  down?: () => void
+}) {
   const guarded = (f: () => Promise<void>) => () =>
     void f().catch((e: unknown) => {
       booth.notice.value = e instanceof Error ? e.message : `${s.name} no respondió`
@@ -116,7 +138,12 @@ function SourceRow({ source: s, library, booth, up, down }: { source: Source; li
           <Icon name="down" />
         </button>
         <label class="switch">
-          <input type="checkbox" checked={s.enabled} aria-label={`Usar ${s.name}`} onChange={(e) => library.setEnabled(s.id, e.currentTarget.checked)} />
+          <input
+            type="checkbox"
+            checked={s.enabled}
+            aria-label={`Usar ${s.name}`}
+            onChange={(e) => library.setEnabled(s.id, e.currentTarget.checked)}
+          />
         </label>
       </div>
     </li>
@@ -158,12 +185,23 @@ function NewPlugin({ library }: { library: Library }) {
         >
           <p>Un plugin conecta tu servidor de música (Navidrome, un NAS) con el bagre. Pegá la dirección de su plugin.json:</p>
           <div class="field">
-            <input type="url" required placeholder="https://" value={address.value} onInput={(e) => (address.value = e.currentTarget.value)} aria-label="Dirección del plugin" />
+            <input
+              type="url"
+              required
+              placeholder="https://"
+              value={address.value}
+              onInput={(e) => (address.value = e.currentTarget.value)}
+              aria-label="Dirección del plugin"
+            />
             <button type="submit" class="pill" disabled={busy.value}>
               Ver qué pide
             </button>
           </div>
-          <button type="button" class="link" onClick={() => (address.value = new URL('plugins/subsonic/plugin.json', document.baseURI).href)}>
+          <button
+            type="button"
+            class="link"
+            onClick={() => (address.value = new URL('plugins/subsonic/plugin.json', document.baseURI).href)}
+          >
             Usar el de Navidrome y Subsonic
           </button>
         </form>
@@ -181,7 +219,12 @@ function NewPlugin({ library }: { library: Library }) {
           <p>
             <strong>{o.name}</strong> {o.version} quiere: {o.can.join(', ')}.
           </p>
-          <p>{o.hosts.length > 0 ? `Solo va a poder hablar con ${o.hosts.join(', ')}` : 'Solo va a poder hablar con la dirección que le des acá'}. No ve tus otras fuentes ni nada de la app.</p>
+          <p>
+            {o.hosts.length > 0
+              ? `Solo va a poder hablar con ${o.hosts.join(', ')}`
+              : 'Solo va a poder hablar con la dirección que le des acá'}
+            . No ve tus otras fuentes ni nada de la app.
+          </p>
           {o.settings.map((s) => (
             <label key={s.key} class="field-label">
               {s.label}

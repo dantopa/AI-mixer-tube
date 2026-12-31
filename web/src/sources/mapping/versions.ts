@@ -41,14 +41,21 @@ export interface ParsedTitle {
 export const ORIGINAL: Version = { traits: [], by: '', label: '' }
 
 /** Says nothing about the recording: what the video shows, how it was sold. A remaster is the same performance. */
-const NOISE = /^(the )?((official|oficial) )?((music|lyrics?|lyric) )?(video ?(clip)?( oficial| official)?|audio( oficial| official)?|visuali[sz]er|lyrics?|letra|con letra|hd|hq|4k|full hd|official|oficial|explicit|bonus( track)?|mono|stereo|free( download| dl)?|out now|premiere|estreno|(digital )?(\d{4} )?(digital )?remaster(ed|izad[oa])?( \d{4})?( version)?|(prod|produced|producido) (by |por )?.+|original( mix| version)?|version original|album (version|mix)|main (mix|version)|clip)$/
+const NOISE =
+  /^(the )?((official|oficial) )?((music|lyrics?|lyric) )?(video ?(clip)?( oficial| official)?|audio( oficial| official)?|visuali[sz]er|lyrics?|letra|con letra|hd|hq|4k|full hd|official|oficial|explicit|bonus( track)?|mono|stereo|free( download| dl)?|out now|premiere|estreno|(digital )?(\d{4} )?(digital )?remaster(ed|izad[oa])?( \d{4})?( version)?|(prod|produced|producido) (by |por )?.+|original( mix| version)?|version original|album (version|mix)|main (mix|version)|clip)$/
 
 const GUESTS = /^(?:feat|ft|featuring|with|con|junto a)\b\.?\s*(.+)$/i
 
 const TRAITS: [VersionTrait, RegExp][] = [
   ['live', /\b(live|en vivo|en directo|ao vivo|vivo en|concierto|concert|recital|unplugged|live session)\b/],
-  ['radio-edit', /\b(radio (edit|version|mix|cut)|(edit|version|mix) radio|single (edit|version|mix)|short (version|edit|mix)|version corta)\b/],
-  ['extended', /\b(extended|extendida|extendido|club (mix|version|edit)|12 ?(inch|mix|version)|long version|version larga|full length|dj (edit|tool|friendly|version)|intro (edit|version|clean|dirty|outro))\b/],
+  [
+    'radio-edit',
+    /\b(radio (edit|version|mix|cut)|(edit|version|mix) radio|single (edit|version|mix)|short (version|edit|mix)|version corta)\b/,
+  ],
+  [
+    'extended',
+    /\b(extended|extendida|extendido|club (mix|version|edit)|12 ?(inch|mix|version)|long version|version larga|full length|dj (edit|tool|friendly|version)|intro (edit|version|clean|dirty|outro))\b/,
+  ],
   ['instrumental', /\b(instrumental|karaoke|pista)\b/],
   ['acapella', /\b(a ?cap+ella|vocals? only|solo voz|voz sola)\b/],
   ['acoustic', /\b(acoustic|acustic[oa]|unplugged|piano version|stripped)\b/],
@@ -58,10 +65,39 @@ const TRAITS: [VersionTrait, RegExp][] = [
 ]
 
 /** The words that make something somebody's own cut of the song. Looked for once the longer names above are out. */
-const REMIX = /\b(remix(ed|es)?|rmx|re ?work(ed)?|re ?edit|re ?fix|re ?make|boot ?leg|flip|v ?i ?p|mash ?up|dub|re ?visited|megamix|enganchado|edit|mix|version|refix|cut)\b/
+const REMIX =
+  /\b(remix(ed|es)?|rmx|re ?work(ed)?|re ?edit|re ?fix|re ?make|boot ?leg|flip|v ?i ?p|mash ?up|dub|re ?visited|megamix|enganchado|edit|mix|version|refix|cut)\b/
 
 /** Left over in a version's name without telling it from another. */
-const EMPTY_WORDS = new Set(['the', 'official', 'oficial', 'original', 'version', 'mix', 'edit', 'full', 'by', 'at', 'in', 'from', 'on', 'en', 'el', 'la', 'de', 'del', 'desde', 'by', 'por', 'free', 'download', 'and', 'y', 'a', 'reverb'])
+const EMPTY_WORDS = new Set([
+  'the',
+  'official',
+  'oficial',
+  'original',
+  'version',
+  'mix',
+  'edit',
+  'full',
+  'by',
+  'at',
+  'in',
+  'from',
+  'on',
+  'en',
+  'el',
+  'la',
+  'de',
+  'del',
+  'desde',
+  'by',
+  'por',
+  'free',
+  'download',
+  'and',
+  'y',
+  'a',
+  'reverb',
+])
 
 export function parseTitle(title: string, disambiguation?: string): ParsedTitle {
   const guests: string[] = []

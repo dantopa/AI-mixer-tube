@@ -26,7 +26,13 @@ export async function startSubsonic(count: number, audio: Uint8Array = new Uint8
     title: `Cumbia ${i}`,
     album: 'Aguas arriba',
     artist: 'Los del Río',
-    ...(i === 1 && { artists: [{ id: 'r1', name: 'Los del Río' }, { id: 'r2', name: 'La Corriente' }], displayAlbumArtist: 'Los del Río' }),
+    ...(i === 1 && {
+      artists: [
+        { id: 'r1', name: 'Los del Río' },
+        { id: 'r2', name: 'La Corriente' },
+      ],
+      displayAlbumArtist: 'Los del Río',
+    }),
     year: 1998,
     coverArt: `mf-${i}`,
     size: audio.length,
@@ -51,14 +57,20 @@ export async function startSubsonic(count: number, audio: Uint8Array = new Uint8
     const answer = (body: object, status = 'ok') => {
       if (p.get('f') !== 'json') return r.setHeader('content-type', 'text/xml').end('<subsonic-response/>')
       r.setHeader('content-type', 'application/json')
-      r.end(JSON.stringify({ 'subsonic-response': { status, version: '1.16.1', type: 'pretend', serverVersion: '1', openSubsonic: true, ...body } }))
+      r.end(
+        JSON.stringify({
+          'subsonic-response': { status, version: '1.16.1', type: 'pretend', serverVersion: '1', openSubsonic: true, ...body },
+        }),
+      )
     }
     const fail = (code: number, message: string) => answer({ error: { code, message } }, 'failed')
 
     const method = /^\/musica\/rest\/(\w+)$/.exec(url.pathname)?.[1]
     if (!method) return r.writeHead(404).end('<!doctype html>')
     for (const needed of ['u', 't', 's', 'v', 'c']) if (!p.get(needed)) return fail(10, `Missing ${needed}`)
-    const token = createHash('md5').update(PASSWORD + p.get('s')).digest('hex')
+    const token = createHash('md5')
+      .update(PASSWORD + p.get('s'))
+      .digest('hex')
     if (p.get('u') !== USER || p.get('t') !== token) return fail(40, 'Wrong username or password')
 
     const song = songs.find((s) => s.id === p.get('id'))
@@ -75,9 +87,13 @@ export async function startSubsonic(count: number, audio: Uint8Array = new Uint8
       case 'getSong':
         return song ? answer({ song }) : fail(70, 'Song not found')
       case 'stream':
-        return song ? r.setHeader('content-type', p.get('format') === 'raw' ? song.contentType : 'audio/mpeg').end(audio) : fail(70, 'Song not found')
+        return song
+          ? r.setHeader('content-type', p.get('format') === 'raw' ? song.contentType : 'audio/mpeg').end(audio)
+          : fail(70, 'Song not found')
       case 'getCoverArt':
-        return r.setHeader('content-type', 'image/png').end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+        return r
+          .setHeader('content-type', 'image/png')
+          .end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
       default:
         return r.writeHead(501).end()
     }

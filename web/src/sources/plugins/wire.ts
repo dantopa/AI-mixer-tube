@@ -22,7 +22,15 @@ export type FromPlugin =
   | { type: 'progress'; call: number; received: number; total?: number }
 
 export const METHODS: readonly Method[] = ['connect', 'search', 'scan', 'getPlayable']
-const CODES: readonly SourceErrorCode[] = ['unauthorised', 'unavailable', 'rate-limited', 'offline', 'unsupported-format', 'timeout', 'broken']
+const CODES: readonly SourceErrorCode[] = [
+  'unauthorised',
+  'unavailable',
+  'rate-limited',
+  'offline',
+  'unsupported-format',
+  'timeout',
+  'broken',
+]
 
 const amount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 
@@ -42,14 +50,25 @@ export function readMessage(data: unknown): FromPlugin | null {
     case 'failure': {
       const code = CODES.find((c) => c === m.code)
       if (!amount(m.call) || !code) return null
-      return { type: 'failure', call: m.call, code, detail: brief(m.detail), ...(amount(m.retryAfterMs) && { retryAfterMs: Math.min(m.retryAfterMs, 3_600_000) }) }
+      return {
+        type: 'failure',
+        call: m.call,
+        code,
+        detail: brief(m.detail),
+        ...(amount(m.retryAfterMs) && { retryAfterMs: Math.min(m.retryAfterMs, 3_600_000) }),
+      }
     }
     case 'progress':
-      return amount(m.call) && amount(m.received) ? { type: 'progress', call: m.call, received: m.received, ...(amount(m.total) && { total: m.total }) } : null
+      return amount(m.call) && amount(m.received)
+        ? { type: 'progress', call: m.call, received: m.received, ...(amount(m.total) && { total: m.total }) }
+        : null
     default:
       return null
   }
 }
 
 /** For the log: short, one line. */
-export const brief = (v: unknown): string => String(v ?? '').replace(/\s+/g, ' ').slice(0, 300)
+export const brief = (v: unknown): string =>
+  String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 300)

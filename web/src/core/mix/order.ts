@@ -95,7 +95,10 @@ function improved(c: Float64Array[], first?: number): number[] {
         for (let p = lock; p <= order.length; p++) {
           const before = order[p - 1]
           const after = order[p]
-          const extra = (before !== undefined ? c[before][x] : 0) + (after !== undefined ? c[x][after] : 0) - (before !== undefined && after !== undefined ? c[before][after] : 0)
+          const extra =
+            (before !== undefined ? c[before][x] : 0) +
+            (after !== undefined ? c[x][after] : 0) -
+            (before !== undefined && after !== undefined ? c[before][after] : 0)
           if (extra < cheapest) {
             cheapest = extra
             pick = x
@@ -107,7 +110,7 @@ function improved(c: Float64Array[], first?: number): number[] {
       rest.delete(pick)
     }
     let now = length(order)
-    for (let again = true; again; ) {
+    for (let again = true; again;) {
       again = false
       for (let i = lock; i < n; i++) {
         for (let len = 1; len <= 3 && i + len <= n; len++) {

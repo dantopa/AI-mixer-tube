@@ -1,5 +1,6 @@
 import { effect } from '@preact/signals'
 import { SAMPLE_RATE } from '../core/audio.ts'
+import { silentFile } from '../platform/audio/silence.ts'
 import type { Booth } from './booth.ts'
 
 /**
@@ -18,7 +19,11 @@ export function lockScreen(booth: Booth, icon: string): void {
   })
 
   // The first time has to come straight from a tap; after that the element may be started by the app.
-  const bless = () => void silence.play().then(() => booth.playing.peek() || silence.pause()).catch(() => {})
+  const bless = () =>
+    void silence
+      .play()
+      .then(() => booth.playing.peek() || silence.pause())
+      .catch(() => {})
   addEventListener('click', bless, { once: true, capture: true })
 
   const act = (name: MediaSessionAction, f: MediaSessionActionHandler) => {
@@ -47,12 +52,17 @@ export function lockScreen(booth: Booth, icon: string): void {
     if (playing) void silence.play().catch(() => {})
     else silence.pause()
     setTimeout(() => (ours = false), 100)
-    session.playbackState = playing ? 'playing' : booth.now.value.id ? 'paused' : 'none'
+    session.playbackState = playing ? 'playing' : booth.leading.value ? 'paused' : 'none'
   })
   effect(() => {
-    const song = booth.songs.value.find((s) => s.id === booth.now.value.id)
+    const song = booth.songs.value.find((s) => s.id === booth.leading.value)
     if (!song) return
-    session.metadata = new MediaMetadata({ title: song.title, artist: song.artist, album: 'Bagracho DJ', artwork: [{ src: song.cover ?? icon, sizes: '512x512' }] })
+    session.metadata = new MediaMetadata({
+      title: song.title,
+      artist: song.artist,
+      album: 'Bagracho DJ',
+      artwork: [{ src: song.cover ?? icon, sizes: '512x512' }],
+    })
   })
   let told = 0
   effect(() => {
@@ -63,26 +73,4 @@ export function lockScreen(booth: Booth, icon: string): void {
     const duration = plan.length / SAMPLE_RATE
     session.setPositionState?.({ duration, playbackRate: 1, position: Math.min(duration, Math.max(0, booth.heard() / SAMPLE_RATE)) })
   })
-}
-
-/** Ten seconds of nothing: shorter ones do not count as media for some phones. */
-function silentFile(): Blob {
-  const rate = 8000
-  const n = rate * 10
-  const b = new DataView(new ArrayBuffer(44 + n))
-  const text = (at: number, s: string) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)))
-  text(0, 'RIFF')
-  b.setUint32(4, 36 + n, true)
-  text(8, 'WAVEfmt ')
-  b.setUint32(16, 16, true)
-  b.setUint16(20, 1, true)
-  b.setUint16(22, 1, true)
-  b.setUint32(24, rate, true)
-  b.setUint32(28, rate, true)
-  b.setUint16(32, 1, true)
-  b.setUint16(34, 8, true)
-  text(36, 'data')
-  b.setUint32(40, n, true)
-  new Uint8Array(b.buffer, 44).fill(128)
-  return new Blob([b.buffer], { type: 'audio/wav' })
 }

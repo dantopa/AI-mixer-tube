@@ -8,4 +8,5 @@ export type ToTape =
   | { type: 'sound'; id: string; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer> }
   | { type: 'no-sound'; id: string }
 
-export type FromTape = { type: 'needs'; id: string } | { type: 'progress'; share: number } | { type: 'done'; file: Blob } | { type: 'failed'; message: string }
+export type FromTape =
+  { type: 'needs'; id: string } | { type: 'progress'; share: number } | { type: 'done'; file: Blob } | { type: 'failed'; message: string }

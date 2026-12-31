@@ -16,7 +16,12 @@ const BORDER = 6
  * Splits a song into overlapping chunks, in the paper's way: every frame takes the prediction of a chunk that saw at least
  * [BORDER] frames around it. The last chunk is moved back instead of padded, so it always sees real music.
  */
-export async function trackBeats(net: BeatNet, mel: { frames: number; data: Float32Array }, chunk: number, onProgress?: (share: number) => void): Promise<BeatLogits> {
+export async function trackBeats(
+  net: BeatNet,
+  mel: { frames: number; data: Float32Array },
+  chunk: number,
+  onProgress?: (share: number) => void,
+): Promise<BeatLogits> {
   const { frames, data } = mel
   const beat = new Float32Array(frames)
   const downbeat = new Float32Array(frames)
