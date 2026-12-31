@@ -16,12 +16,14 @@ export function Welcome({ booth }: { booth: Booth }) {
   const samples = sources.find((s) => !s.here && s.picks && s.state === 'ready' && !s.connects)
   return (
     <main class="welcome">
+      <div class="m-logo">
       <div class="mascot" aria-hidden="true">
         <img class="m-face" src={face} alt="" />
         <img class="m-left" src={left} alt="" />
         <img class="m-right" src={right} alt="" />
       </div>
       <img class="m-word" src={word} alt="Bagracho DJ" width="372" height="114" />
+      </div>
       <h1>
         <span>Tirale temas.</span> <span>Él los engancha.</span>
       </h1>

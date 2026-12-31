@@ -20,14 +20,35 @@ ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (na
 
 let session: Promise<ort.InferenceSession> | null = null
 
+/** Opens the network the first time it is needed. If it could not be fetched, the next song tries again. */
+function network(): Promise<ort.InferenceSession> {
+  if (!session) {
+    const opening = open()
+    opening.catch(() => (session = null))
+    session = opening
+  }
+  return session
+}
+
+async function open(): Promise<ort.InferenceSession> {
+  return ort.InferenceSession.create(await weights(), { executionProviders: ['wasm'] })
+}
+
+async function weights(): Promise<Uint8Array> {
+  // Built to travel inside the code (MODEL_INSIDE in vite.config.ts), for hosts where not even a data: address can be fetched.
+  if (modelUrl.startsWith('data:')) return Uint8Array.from(atob(modelUrl.slice(modelUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0))
+  const response = await fetch(modelUrl)
+  if (!response.ok) throw new Error(`The beat network answered ${response.status}`)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
 const net: BeatNet = async (mel, frames) => {
-  session ??= ort.InferenceSession.create(modelUrl, { executionProviders: ['wasm'] })
   let input = mel
   if (frames < FRAMES) {
     input = new Float32Array(FRAMES * MEL_BANDS)
     input.set(mel)
   }
-  const out = await (await session).run({ spect: new ort.Tensor('float32', input, [1, FRAMES, MEL_BANDS]) })
+  const out = await (await network()).run({ spect: new ort.Tensor('float32', input, [1, FRAMES, MEL_BANDS]) })
   return { beat: (out.beat.data as Float32Array).slice(0, frames), downbeat: (out.downbeat.data as Float32Array).slice(0, frames) }
 }
 

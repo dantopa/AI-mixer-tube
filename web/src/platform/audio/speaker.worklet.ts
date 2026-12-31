@@ -26,6 +26,8 @@ class Speaker extends AudioWorkletProcessor {
   private incoming: Chunk[] = []
   private dry = 0
   private wasDry = true
+  /** Where the music stopped when the queue ran out. */
+  private stoppedAt: number | null = null
   private sinceReport = 0
 
   constructor() {
@@ -63,6 +65,7 @@ class Speaker extends AudioWorkletProcessor {
     this.pendingTake = null
     this.offset = 0
     this.level = 0
+    this.stoppedAt = null
     // After a jump the sound of the new place may still be on its way: that is a wait, not a gap in the music.
     if (this.queue.length === 0) this.wasDry = true
     this.hand()
@@ -84,7 +87,7 @@ class Speaker extends AudioWorkletProcessor {
     if (!now && ++this.sinceReport < REPORT_EVERY) return
     this.sinceReport = 0
     const head = this.queue[0]
-    this.port.postMessage({ type: 'at', frame: head ? head.frame + this.offset : null, time: currentTime, running: this.on && head !== undefined && this.pendingTake === null, dry: this.dry } satisfies SpeakerNews)
+    this.port.postMessage({ type: 'at', frame: head ? head.frame + this.offset : this.stoppedAt, time: currentTime, running: this.on && head !== undefined && this.pendingTake === null, dry: this.dry } satisfies SpeakerNews)
   }
 
   process(_: Float32Array[][], outputs: Float32Array[][]): boolean {
@@ -117,6 +120,10 @@ class Speaker extends AudioWorkletProcessor {
         this.offset = 0
         this.recycle(c)
         this.queue.shift()
+        if (this.queue.length === 0) {
+          this.stoppedAt = c.frame + CHUNK
+          if (c.last) this.wasDry = true
+        }
         this.hand()
       }
     }

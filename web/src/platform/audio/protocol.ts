@@ -11,6 +11,8 @@ export interface Chunk {
   frame: number
   left: Float32Array<ArrayBuffer>
   right: Float32Array<ArrayBuffer>
+  /** The set ends with it: running out of sound after this one is not a gap. */
+  last: boolean
 }
 
 export type ToSpeaker =
@@ -27,7 +29,10 @@ export type SpeakerOrder = { type: 'connect'; port: MessagePort } | { type: 'run
 
 export interface SpeakerNews {
   type: 'at'
-  /** Set frame that leaves the speaker at [time] (context seconds); null while there is nothing to play. */
+  /**
+   * Set frame that leaves the speaker at [time] (context seconds). With nothing left to play, the frame where the music
+   * stopped; null after a jump, until its first sound arrives.
+   */
   frame: number | null
   time: number
   running: boolean

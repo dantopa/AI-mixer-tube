@@ -30,7 +30,7 @@ function renderAll(timeline: SetTimeline, only?: string, from = 0, frames = time
   const clips = only ? timeline.clips.filter((c) => c.track === only) : timeline.clips
   const r = new SetRenderer({ ...timeline, clips }, (id) => reader(sources[id]))
   if (from > 0) r.seek(from)
-  const start = r.position + (from > 0 ? 12 * HOP : 0)
+  const start = r.position
   const hops = Math.ceil(frames / HOP)
   const left = new Float32Array(hops * HOP)
   const right = new Float32Array(hops * HOP)
@@ -136,6 +136,44 @@ describe('rendering a set', () => {
     const e1 = envelope(whole, from)
     const e2 = envelope(part.left, 0)
     for (let k = 0; k < 60; k++) expect(Math.abs(e1[k] - e2[k])).toBeLessThan(0.15 * Math.max(...e1))
+  })
+
+  it('waits for a song that comes late, without a seam', () => {
+    const set = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [mix()])
+    const sources: Record<string, Song> = { a, b }
+    const chunk = 4
+    /** The DJ's way of working: before each chunk it asks what it takes, and leaves the decks alone while something is missing. */
+    const play = (tries: number) => {
+      const r = new SetRenderer(set.timeline, (id) => (id === 'b' && tries > 0 ? null : reader(sources[id])))
+      r.seek(set.spans[1].enters - SR)
+      const out = new Float32Array(chunk * HOP * 64)
+      const right = new Float32Array(HOP)
+      const frames: number[] = []
+      for (let k = 0; k < 64 * chunk; k += chunk) {
+        while (tries > 0 && r.needed(chunk * HOP).includes('b')) tries--
+        frames.push(r.position)
+        for (let j = k; j < k + chunk; j++) expect(r.render(out.subarray(j * HOP, (j + 1) * HOP), right)).toBe(true)
+      }
+      expect(tries).toBe(0)
+      return { out, frames }
+    }
+    const late = play(12)
+    const onTime = play(0)
+    expect(late.frames).toEqual(onTime.frames)
+    expect(late.out).toEqual(onTime.out)
+  })
+
+  it('says where it is and what it needs right after a jump, the run-up included', () => {
+    const set = compileSet([{ id: 'a', analysis: aa }, { id: 'b', analysis: bb }], [mix()])
+    const sources: Record<string, Song> = { a, b }
+    const r = new SetRenderer(set.timeline, (id) => (id === 'b' ? null : reader(sources[id])))
+    // A hair after the second song comes in: the run-up starts before it.
+    const at = Math.ceil(set.spans[1].enters / HOP + 2) * HOP
+    r.seek(at)
+    expect(r.position).toBe(at)
+    expect(r.needed(HOP).sort()).toEqual(['a', 'b'])
+    expect(r.render(new Float32Array(HOP), new Float32Array(HOP))).toBe(false)
+    expect(r.position).toBe(at)
   })
 
   it('can have its future changed while it plays, without touching what sounds', () => {

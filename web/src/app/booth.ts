@@ -26,6 +26,8 @@ export type Failure =
   | 'format'
   /** No steady pulse: nothing to hook on. */
   | 'no-beat'
+  /** An hour-long set, not a song: in memory it would take more than a phone has. */
+  | 'long'
   /** No source may put it on a deck; [detail] says why, in the person's words. */
   | 'refused'
   | 'error'
@@ -59,6 +61,16 @@ const QUIET: Now = { id: null, index: 0, second: 0, stays: 0, mixing: null, next
  * more with the page hidden or the screen locked, when the browser gives it less to live on.
  */
 const AHEAD = { visible: 2, hidden: 10 }
+
+/** Seconds. Four minutes take 85 MB while they are being opened; past this, a phone closes the page. */
+const LONGEST = 20 * 60
+/** For songs whose length nobody knows before opening them: as much as LONGEST takes in the heaviest usual format. */
+const HEAVIEST = 220e6
+
+/** A phone or a tablet: small battery, no fan. */
+const HANDHELD = matchMedia('(pointer: coarse)').matches
+
+class TooLong extends Error {}
 
 /** What survives closing the page. */
 interface Desk {
@@ -112,7 +124,7 @@ export class Booth {
   /** The exact recording each song was heard in: another file of it may start elsewhere, and the beats would be off. */
   private readonly heardIn = new Map<string, string>()
   private job = 0
-  private busy: { job: number; id: string; stop: AbortController } | null = null
+  private busy: { job: number; id: string; stop: AbortController; since: number } | null = null
   /** Decoding is what takes memory: one at a time. */
   private decoding: Promise<unknown> = Promise.resolve()
   private started = false
@@ -167,7 +179,11 @@ export class Booth {
     })
     library.onChange(() => (this.songs.value = this.songs.value.map((s) => library.tune(s.id) ?? s)))
     setInterval(() => this.look(), 125)
-    document.addEventListener('visibilitychange', () => this.tell({ type: 'ahead', seconds: document.hidden ? AHEAD.hidden : AHEAD.visible }))
+    // What failed for lack of a connection deserves another try when there is one.
+    addEventListener('online', () => this.retry())
+    const cushion = () => this.tell({ type: 'ahead', seconds: document.hidden ? AHEAD.hidden : AHEAD.visible })
+    document.addEventListener('visibilitychange', cushion)
+    cushion()
   }
 
   /** Puts back what was on the desk the last time. */
@@ -480,6 +496,7 @@ export class Booth {
 
   private async open(id: string, signal: AbortSignal, onProgress?: (share: number) => void) {
     const { library } = this
+    if ((library.tune(id)?.seconds ?? 0) > LONGEST) throw new TooLong()
     const known = this.heardIn.get(id)
     const i = this.songs.value.findIndex((s) => s.id === id)
     const neighbours = [this.songs.value[i - 1], this.songs.value[i + 1]].flatMap((s) => (s ? [s.id] : []))
@@ -492,7 +509,9 @@ export class Booth {
     this.heardIn.set(id, sealed.audio)
     const turn = this.decoding.then(() => {
       signal.throwIfAborted()
-      return decode(library.unseal(sealed))
+      const bytes = library.unseal(sealed)
+      if (bytes.byteLength > HEAVIEST) throw new TooLong()
+      return decode(bytes)
     })
     this.decoding = turn.catch(() => {})
     return { ...(await turn), audio: sealed.audio }
@@ -507,7 +526,7 @@ export class Booth {
     const next = songs.slice(from).find(pending) ?? songs.find(pending)
     if (!next) return
     const { id } = next
-    const busy = (this.busy = { job: ++this.job, id, stop: new AbortController() })
+    const busy = (this.busy = { job: ++this.job, id, stop: new AbortController(), since: performance.now() })
     const { signal } = busy.stop
     this.hear([[id, { state: 'opening', share: 0 }]])
     try {
@@ -536,9 +555,19 @@ export class Booth {
   }
 
   private done(job: number): void {
-    if (this.busy?.job !== job) return
+    const { busy } = this
+    if (busy?.job !== job) return
     this.busy = null
-    void this.listen()
+    const spent = performance.now() - busy.since
+    // Listening is what warms a phone up. With music on and the next songs known there is no hurry: it works half the time.
+    if (HANDHELD && this.playing.value && this.readyAhead() >= 3) setTimeout(() => void this.listen(), Math.min(30_000, spent))
+    else void this.listen()
+  }
+
+  /** Songs from the one that leads on that are ready to be mixed. */
+  private readyAhead(): number {
+    const { plan, leadingIndex } = this
+    return (plan.value?.songs.length ?? 0) - leadingIndex.value
   }
 
   private fromEar(m: FromEar): void {
@@ -621,6 +650,7 @@ export class Booth {
 
 function failure(e: unknown): Hearing {
   if (e instanceof UnplayableError) return { state: 'failed', why: 'format', detail: '' }
+  if (e instanceof TooLong) return { state: 'failed', why: 'long', detail: '' }
   if (e instanceof CannotPlay) return { state: 'failed', why: 'refused', detail: e.message }
   return { state: 'failed', why: 'error', detail: e instanceof Error ? e.message : String(e) }
 }

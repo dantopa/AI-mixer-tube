@@ -57,7 +57,7 @@ export class River {
         this.ribbon(g, scene, i, first, last, now, x, needle, middle, half, perSecond)
       }
       this.beats(g, scene, first, last, x, middle, needle)
-      this.signs(g, scene, first, last, x, middle, half, w)
+      this.signs(g, scene, first, last, x, middle, half, w, needle)
 
       // Where in the beat the song that leads is: the fish nods to it.
       let lead = 0
@@ -129,7 +129,7 @@ export class River {
   }
 
   /** What is coming, written on the water: the next song's name where it comes in, the trick where the hands change. */
-  private signs(g: CanvasRenderingContext2D, scene: RiverScene, first: number, last: number, x: (f: number) => number, middle: number, half: number, w: number): void {
+  private signs(g: CanvasRenderingContext2D, scene: RiverScene, first: number, last: number, x: (f: number) => number, middle: number, half: number, w: number, needle: number): void {
     const { set, songs, transitions } = scene
     for (let i = 0; i < transitions.length; i++) {
       const enters = set.spans[i + 1].enters
@@ -140,7 +140,10 @@ export class River {
       const up = (i + 1) % 2 === 0
       const below = middle + half + 12
       const above = middle - half - 11
+      // The name goes under with its song.
+      g.globalAlpha = Math.min(1, Math.max(0, 1 + (x(enters) - needle) / 70))
       write(g, title.toUpperCase(), x(enters), up ? above : below, { colour: ink.main, size: 14, weight: 800, condensed: true, most: Math.max(60, w * 0.6) })
+      g.globalAlpha = 1
       const cut = x(swap)
       paintCut(g, cut, middle, half)
       paintHook(g, cut, up ? below : above, up)

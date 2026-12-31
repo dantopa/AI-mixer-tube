@@ -56,6 +56,7 @@ export function percent(x: number): string {
 export const FAILURES: Record<Failure, string> = {
   format: 'Este navegador no sabe leer ese archivo',
   'no-beat': 'No le encontré un pulso parejo: así no lo puedo enganchar',
+  long: 'Dura más de 20 minutos: eso ya es un enganchado entero',
   refused: '',
   error: 'No lo pude abrir',
 }

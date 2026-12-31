@@ -1,0 +1,85 @@
+# Bagracho, la web
+
+Le tirás temas y te arma el enganchado: los escucha, los ordena y los mezcla en el uno, al mismo tempo y con los bajos cambiando de mano. Todo pasa en el navegador. No hay cuenta ni servidor, y la música no sale del aparato.
+
+```
+npm install
+npm run dev      # la app, en http://localhost:5173
+npm test         # lo que no necesita navegador
+npm run e2e      # la app de verdad, en Chromium
+npm run build    # chequea los tipos y deja el sitio en dist/
+```
+
+## Cómo está hecha
+
+El set es un **documento**: una lista de temas y, entre cada dos, un enganche. De ahí sale una sola línea de tiempo, y de esa línea de tiempo, el sonido. El mismo motor la toca en vivo, salta, deja probar un enganche y graba el archivo, así que lo que se escucha es siempre lo mismo.
+
+```
+página ──── cabina (src/app) ──── fuentes (src/sources)
+  │            │      │
+  │            │      └── oído (worker): escucha cada tema y anota beats, compases, frases, tono y volumen
+  │            └───────── DJ (worker): planea el set y lo mezcla 2 segundos antes de que suene
+  └── parlante (AudioWorklet): solo toca lo que ya está mezclado
+```
+
+| Carpeta | Qué hay |
+|---|---|
+| `src/core/analysis` | Cómo escucha: la red de beats ([Beat This!](https://github.com/CPJKU/beat_this)), la grilla exacta, las frases, el tono |
+| `src/core/engine` | Cómo suena: estirado de tempo, ecualizador, filtros, eco y limitador. Sin fechas, sin red, sin navegador |
+| `src/core/mix` | Cómo piensa: dónde y con qué truco pasa de un tema a otro, y en qué orden van |
+| `src/platform` | Lo que depende del navegador: hilos, audio, almacenamiento |
+| `src/app` | La cabina: el estado de la app y todo lo que una persona puede hacer |
+| `src/ui` | La interfaz |
+| `src/sources` | De dónde sale la música ([diseño](docs/fuentes-de-audio.md)) |
+| `plugins` | Cómo conectar un servidor propio ([guía](plugins/README.md)) |
+| `server` | Un backend opcional para los nombres oficiales de los temas ([guía](server/README.md)) |
+
+`core` no importa nada de las otras carpetas, y la app no conoce ninguna fuente por su nombre: agregar una no toca ni la cabina ni la interfaz.
+
+### Los cinco trucos
+
+| | |
+|---|---|
+| **Fundido** | El nuevo entra sin bajo, los bajos cambian de mano en el uno y el viejo se derrite encima |
+| **Marea** | El viejo sube por un filtro mientras el nuevo ocupa el piso |
+| **Caída** | El viejo se vacía en el último compás y el nuevo cae entero en el uno |
+| **Redoble** | El último compás se repite cada vez más cortito |
+| **Eco** | Corta y queda resonando. Es la salida cuando los tempos no se encuentran |
+
+Durante un enganche el tempo va del de un tema al del otro. Cada tema suena solo a su velocidad, copiado muestra por muestra, y se estira más cuanto menos se escucha.
+
+## Lo que se midió
+
+En un servidor de cuatro núcleos, con 36 temas reales (cumbia, reggaetón, house) y con temas sintéticos cuyos beats se conocen.
+
+| | |
+|---|---|
+| Error de la grilla, en temas sintéticos | hasta 1,4 ms en los de máquina; unos 5 ms en los tocados a mano |
+| Golpes de un tema contra los del otro, en 10 enganches reales | 0 a 3 ms en 9; el otro no dio una medida clara |
+| Lo que sale del navegador contra el cálculo de referencia | menos de una diezmilésima de diferencia, enganche incluido |
+| Escuchar un tema de 4 minutos | unos 12 s con cuatro núcleos, 25 s con uno |
+| Grabar 5:46 a WAV | 8 s |
+
+## Publicarla
+
+Es un sitio estático: `dist/` va a cualquier hosting. Conviene que mande dos encabezados, `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: credentialless`, salvo en `connect.html`: con ellos escucha con varios núcleos. [`vercel.json`](vercel.json) y [`server/_headers`](server/_headers) ya los traen.
+
+Se configura al compilar, con variables de entorno. Ninguna es secreta: todo lo que hay en la página lo puede leer cualquiera.
+
+| Variable | Para qué |
+|---|---|
+| `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` | Prender Google Drive |
+| `VITE_AUDIUS_MIX=on` | Dejar mezclar lo de Audius, el día que lo confirmen por escrito |
+| `VITE_METADATA_URL` | La dirección del backend |
+| `VITE_SOURCES="local sampler"` | Ofrecer solo esas fuentes, si se publica donde no hay salida a internet |
+
+`public/sampler/songs.json` es la lista de temas de prueba. Sin ese archivo, el botón no aparece.
+
+## Sin verificar
+
+- **En un teléfono de verdad.** Se probó en Chromium, con pantallas de celular emuladas. Falta ver el calor, la pantalla bloqueada, los auriculares Bluetooth y todo Safari.
+- **De oído.** Las medidas dicen que los enganches caen donde tienen que caer. Que además gusten, lo dice alguien que baila.
+
+## Licencias
+
+El código va con la licencia del repositorio (GPL-3.0). Adentro viajan Beat This! (código y pesos, MIT), ONNX Runtime (MIT), Preact (MIT), Mediabunny (MPL-2.0), LAME (LGPL, para el MP3), la tipografía Archivo, de Omnibus-Type (OFL), y, en los temas de prueba, *Exceso de Cumbia*, de Capitán Ulkoma ([CC BY 4.0](https://archive.org/details/excesodecumbia)).

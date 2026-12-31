@@ -36,7 +36,8 @@ export class Fish {
 
   draw(g: CanvasRenderingContext2D, pose: FishPose): void {
     const { needle, middle, half, w, phase, bass, levels, dt, still } = pose
-    const width = Math.min(250, Math.max(112, w * 0.29))
+    // It has to fit above the water too: a phone on its side leaves little sky.
+    const width = Math.min(300, Math.max(112, w * 0.29), middle * 1.55)
     const s = width / ART.width
     // Down on the beat and back up through it.
     const target = still ? 0 : bass * Math.exp(-4.5 * phase)

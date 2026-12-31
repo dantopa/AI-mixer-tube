@@ -7,6 +7,7 @@ import { build, createServer, preview, type PreviewServer, type ViteDevServer } 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Library } from '../../src/app/library.ts'
 import type { LibraryExtras } from '../../src/sources/index.ts'
+import { PASSWORD, startSubsonic, USER } from '../sources/plugins-subsonic-server.ts'
 
 /**
  * What only a real browser can tell about the sources layer: its database, its private files, and the way out of the
@@ -266,6 +267,82 @@ describe('Google Drive, from an isolated page', () => {
     await bridge.close({ runBeforeUnload: true })
     expect(await page.evaluate(async () => [await window.lastPick, window.library.sources().find((s) => s.id === 'drive')!.state])).toEqual([[], 'disconnected'])
     await context.close()
+  })
+})
+
+describe('a source of the person’s own, from its address to the deck', () => {
+  it('is installed, read whole, played, still there another day, and leaves without taking the catalogue with it', async () => {
+    const server = await startSubsonic(12, readFileSync(fixture('bare.wav')))
+    const context = await browser.newContext()
+    try {
+      const { page, complaints } = await lab(context)
+      const plugin = { address: `${url}plugins/subsonic/plugin.json`, settings: { server: server.url + '/musica', user: USER, password: PASSWORD } }
+      const first = await page.evaluate(async ({ address, settings }) => {
+        const { library } = window
+        const offer = await library.inspectPlugin(address)
+        await library.installPlugin(offer, { mix: true, settings })
+        const it = library.sources().find((s) => s.plugin)!
+        library.scan(it.id, true)
+        while (library.sources().find((s) => s.id === it.id)!.scan!.running) await new Promise<void>((r) => library.onChange(r))
+        const songs = library.recent(50)
+        const played = await window.play(songs[0].id)
+        await library.settled()
+        return { offer, it, scan: library.sources().find((s) => s.id === it.id)!.scan, songs: songs.length, id: songs[0].id, played }
+      }, plugin)
+      expect(first.offer).toMatchObject({ id: 'subsonic', wantsToMix: true })
+      expect(first.it).toMatchObject({ name: 'Servidor Subsonic', state: 'ready', mixes: true, scans: true })
+      expect(first).toMatchObject({ scan: { found: 12, running: false }, songs: 12, played: { source: first.it.id } })
+      await page.close()
+
+      const { page: later } = await lab(context)
+      const second = await later.evaluate(
+        async ({ id, audio }) => {
+          const { library } = window
+          const it = library.sources().find((s) => s.plugin)!
+          const played = await window.play(id, audio)
+          await library.removePlugin(it.id)
+          const alone = library.tune(id)!
+          const why = await library.openForDeck(id, { neighbours: [], signal: new AbortController().signal }).catch((e: Error) => e.message)
+          return { mixes: it.mixes, played, sources: library.sources().filter((s) => s.plugin).length, title: alone.title, offers: alone.offers, why, songs: library.recent(50).length }
+        },
+        { id: first.id, audio: first.played.audio },
+      )
+      expect(second).toMatchObject({ mixes: true, played: { audio: first.played.audio }, sources: 0, offers: [], songs: 12, why: expect.stringContaining('sin fuentes') })
+      // The password goes to the plugin and to its server; never to the page's log or to the addresses the app shows.
+      expect(server.asked.some((u) => u.href.includes(encodeURIComponent(PASSWORD)))).toBe(false)
+      expect(complaints).toEqual([])
+    } finally {
+      server.close()
+      await context.close()
+    }
+  })
+
+  it('without permission to mix can be listened to, and nothing more', async () => {
+    const server = await startSubsonic(3, readFileSync(fixture('bare.wav')))
+    const context = await browser.newContext()
+    try {
+      const { page } = await lab(context)
+      const result = await page.evaluate(
+        async ({ address, settings }) => {
+          const { library } = window
+          await library.installPlugin(await library.inspectPlugin(address), { mix: false, settings })
+          let ids: string[] = []
+          await library.search('cumbia', new AbortController().signal, (f) => (ids = f.tunes.map((t) => t.id)))
+          const heard = await library.openToListen(ids[0], new AbortController().signal)
+          const audio = new Audio(heard.url)
+          await new Promise((ok, no) => ((audio.onloadedmetadata = ok), (audio.onerror = no)))
+          const deck = await library.openForDeck(ids[0], { neighbours: [], signal: new AbortController().signal }).catch((e: Error) => e.message)
+          return { offer: library.tune(ids[0])!.offers[0], seconds: audio.duration, deck }
+        },
+        { address: `${url}plugins/subsonic/plugin.json`, settings: { server: server.url + '/musica', user: USER, password: PASSWORD } },
+      )
+      expect(result.offer).toMatchObject({ available: true, mixable: false })
+      expect(result.seconds).toBeGreaterThan(0.4)
+      expect(result.deck).toContain('no deja mezclar, solo escuchar')
+    } finally {
+      server.close()
+      await context.close()
+    }
   })
 })
 

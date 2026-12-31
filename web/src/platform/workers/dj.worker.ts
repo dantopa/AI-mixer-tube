@@ -2,7 +2,7 @@ import { SAMPLE_RATE } from '../../core/audio.ts'
 import { compact } from '../../core/engine/compact.ts'
 import { SetRenderer } from '../../core/engine/renderer.ts'
 import { HOP, type ReadSource } from '../../core/engine/vocoder.ts'
-import { Director } from '../../core/mix/director.ts'
+import { Director, playingIndex } from '../../core/mix/director.ts'
 import { CHUNK, type FromSpeaker, type ToSpeaker } from '../audio/protocol.ts'
 import type { FromDj, ToDj } from './dj.protocol.ts'
 
@@ -22,7 +22,8 @@ const renderer = new SetRenderer(director.direction.set.timeline, (id) => sounds
 let speaker: MessagePort | null = null
 let take = 0
 let queued = 0
-let ahead = 0.35
+/** Seconds of finished sound to keep in front of the speaker: the page says how many. */
+let ahead = 2
 let waiting: string | null = null
 let held: string[] = []
 const spare: ArrayBuffer[] = []
@@ -128,7 +129,10 @@ function replan(jumped?: number): void {
 
 /** Asks for the sounds that will be needed and lets go of the ones that will not. */
 function lookAhead(): void {
-  const soon = [...new Set([...renderer.needed(FORESIGHT), ...held])]
+  // The next song is always at hand: "hook it now" gives no time to fetch it.
+  const { songs, set } = director.direction
+  const next = songs[playingIndex(set, renderer.position) + 1]
+  const soon = [...new Set([...renderer.needed(FORESIGHT), ...(next ? [next.id] : []), ...held])]
   const missing = soon.filter((id) => !sounds.has(id) && !asked.has(id))
   if (missing.length) {
     for (const id of missing) asked.add(id)
@@ -143,21 +147,18 @@ function fill(): void {
   if (!speaker) return
   const goal = Math.ceil((ahead * SAMPLE_RATE) / CHUNK)
   while (queued < goal && !renderer.ended && renderer.position < director.direction.set.timeline.length) {
+    // A song still on its way is waited for before touching the decks: started over, a stretched one would come out with
+    // other phases, and the seam with what has already been sent can be heard.
+    const missing = renderer.needed(CHUNK).find((id) => !sounds.has(id)) ?? null
+    stall(missing)
+    if (missing) return
     const frame = renderer.position
     const left = new Float32Array(spare.pop() ?? new ArrayBuffer(CHUNK * 4))
     const right = new Float32Array(spare.pop() ?? new ArrayBuffer(CHUNK * 4))
-    for (let i = 0; i < CHUNK; i += HOP) {
-      if (!renderer.render(left.subarray(i, i + HOP), right.subarray(i, i + HOP))) {
-        // The renderer stays where it was: start this chunk over when the sound arrives.
-        if (i > 0) renderer.seek(frame)
-        spare.push(left.buffer, right.buffer)
-        stall(renderer.needed(HOP).find((id) => !sounds.has(id)) ?? null)
-        return
-      }
-    }
-    stall(null)
+    for (let i = 0; i < CHUNK; i += HOP) renderer.render(left.subarray(i, i + HOP), right.subarray(i, i + HOP))
     queued++
-    speaker.postMessage({ type: 'chunk', chunk: { take, frame, left, right } } satisfies ToSpeaker, [left.buffer, right.buffer])
+    const last = renderer.position >= director.direction.set.timeline.length
+    speaker.postMessage({ type: 'chunk', chunk: { take, frame, left, right, last } } satisfies ToSpeaker, [left.buffer, right.buffer])
   }
   if (++sinceLook >= 20) {
     sinceLook = 0

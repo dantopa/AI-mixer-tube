@@ -36,10 +36,13 @@ function examplePlugin(folder: string): Plugin {
   }
 }
 
+/** For the odd host that refuses files it has never heard of: the beat network travels inside the code (MODEL_INSIDE=1). */
+const MODEL_INSIDE = process.env.MODEL_INSIDE === '1'
+
 export default defineConfig({
   // The build runs from any folder of any site.
   base: './',
-  build: { target: 'es2024', assetsInlineLimit: 0, rolldownOptions: { input: ['index.html', 'connect.html'] } },
+  build: { target: 'es2024', assetsInlineLimit: (file) => MODEL_INSIDE && file.endsWith('.onnx'), rolldownOptions: { input: ['index.html', 'connect.html'] } },
   plugins: [outsideIsolation('/connect.html'), examplePlugin('plugins/subsonic'), offline()],
   worker: { format: 'es' },
   server: { headers: isolation },

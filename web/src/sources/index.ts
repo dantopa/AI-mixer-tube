@@ -5,6 +5,7 @@ import { audius } from './connectors/audius/setup.ts'
 import { Drive } from './connectors/drive/connector.ts'
 import { googleKeys } from './connectors/drive/setup.ts'
 import { LocalFiles } from './connectors/local/connector.ts'
+import { Samples } from './connectors/sampler/connector.ts'
 import type { SourceConnector } from './contract.ts'
 import { SourceLibrary, type LibraryExtras } from './library.ts'
 import { MetadataClient } from './metadata/client.ts'
@@ -70,7 +71,11 @@ export async function openLibrary(options: LibraryOptions = {}): Promise<Library
 /** The person's own things first; what comes from outside, last. */
 async function builtIn(covers: Covers, store: Store, copies: Shelf | null): Promise<SourceConnector[]> {
   const keepCover = (picture: Blob) => covers.add(picture)
-  return [await LocalFiles.open({ store, copies, keepCover }), new Drive({ keys: googleKeys(), keepCover }), audius()]
+  const [local, samples] = await Promise.all([LocalFiles.open({ store, copies, keepCover }), Samples.open(new URL('sampler/songs.json', document.baseURI).href, fetch)])
+  const all: SourceConnector[] = [local, new Drive({ keys: googleKeys(), keepCover }), ...(samples ? [samples] : []), audius()]
+  // A copy of the app published where it cannot reach the network offers only what works there: VITE_SOURCES="local sampler".
+  const offered: string[] | undefined = import.meta.env.VITE_SOURCES?.split(' ')
+  return offered ? all.filter((c) => offered.includes(c.id)) : all
 }
 
 /** Some private windows have no database at all. Everything works there too, until the window is closed. */

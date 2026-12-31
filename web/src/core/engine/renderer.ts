@@ -33,7 +33,7 @@ export class SetRenderer {
 
   /** Set frame the next [render] starts at. */
   get position(): number {
-    return this.hop * HOP
+    return (this.hop + this.preroll) * HOP
   }
 
   get ended(): boolean {
@@ -67,9 +67,9 @@ export class SetRenderer {
     this.hop = target - this.preroll
   }
 
-  /** Songs needed to render from here for [frames] more. */
+  /** Songs needed to render from here for [frames] more, with the run-up that follows a jump. */
   needed(frames: number): string[] {
-    const from = this.position - HOP
+    const from = (this.hop - 1) * HOP
     const to = this.position + frames
     return [...new Set(this.timeline.clips.filter((c) => c.start < to && tail(c) > from).map((c) => c.track))]
   }

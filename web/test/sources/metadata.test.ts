@@ -56,8 +56,11 @@ describe('official names', () => {
     expect(asked).toHaveLength(1)
   })
 
-  it('are no reason for anything to fail or wait', async () => {
-    const { library, tunes } = await asking(() => new Response('', { status: 503, headers: { 'retry-after': '1' } }), song('Bombón asesino'))
-    expect(library.tune(tunes[0].id)).toMatchObject({ title: 'Bombón asesino', offers: [{ available: true }] })
+  it('are no reason for anything to fail or wait, nor to insist with whoever does not answer', async () => {
+    for (const answer of [new Response('', { status: 503, headers: { 'retry-after': '1' } }), new Response('', { status: 404 })]) {
+      const { library, tunes, asked } = await asking(() => answer.clone(), song('Bombón asesino'), song('Olvídala'), song('Soy sabalero'))
+      expect(library.tune(tunes[0].id)).toMatchObject({ title: 'Bombón asesino', offers: [{ available: true }] })
+      expect(asked).toHaveLength(1)
+    }
   })
 })

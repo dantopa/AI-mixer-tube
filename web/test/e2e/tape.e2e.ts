@@ -31,7 +31,7 @@ async function save(page: Page, format: string): Promise<string> {
   await page.getByText(format, { exact: true }).click()
   await page.getByRole('button', { name: 'Grabarlo' }).click()
   const waiting = page.waitForEvent('download')
-  await page.getByRole('link', { name: 'Bajarlo' }).click({ timeout: 45_000 })
+  await page.getByRole('button', { name: 'Bajarlo' }).click({ timeout: 45_000 })
   const file = await waiting
   expect(file.suggestedFilename()).toMatch(new RegExp(`^Enganchado Bagracho \\d{4}-\\d\\d-\\d\\d\\.${format.toLowerCase()}$`))
   return file.path()

@@ -48,9 +48,9 @@ export class Enricher {
       try {
         if (await this.improve(r)) this.onChange()
       } catch (e) {
-        const { code, retryAfterMs } = asSourceError(e)
-        // It is busy or out of reach. This one is asked for again when it is next on the screen.
-        if (code !== 'unavailable') await new Promise((go) => setTimeout(go, retryAfterMs ?? this.waitMs))
+        // Busy, out of reach, or not there at all: a song nobody knows is an answer, not a failure. This one is asked for
+        // again when it is next on the screen.
+        await new Promise((go) => setTimeout(go, asSourceError(e).retryAfterMs ?? this.waitMs))
       }
     }
     this.working = false

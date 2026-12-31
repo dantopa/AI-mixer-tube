@@ -228,6 +228,11 @@ svg {
   }
 }
 
+.m-logo {
+  display: grid;
+  justify-items: center;
+}
+
 .mascot {
   position: relative;
   width: min(56vw, 29svh, 330px);
@@ -275,6 +280,8 @@ svg {
 
     & .ghost {
       min-height: 48px;
+      padding-inline: 12px;
+      font-size: 1.05rem;
       box-shadow: none;
     }
   }
@@ -309,7 +316,7 @@ svg {
 
   & h2 {
     /* As big as its longest line lets it be. */
-    font-size: clamp(1.9rem, calc((100cqi - 2 * var(--side)) / (var(--n) * 0.47)), var(--most));
+    font-size: clamp(1.9rem, calc((100cqi - 2 * var(--side)) / (var(--n) * 0.55)), var(--most));
     line-height: 0.88;
     font-weight: 900;
     font-stretch: 68%;
@@ -412,6 +419,10 @@ svg {
   min-height: 44px;
   cursor: pointer;
   font-weight: 600;
+
+  .set-head & span {
+    white-space: nowrap;
+  }
 
   & input {
     appearance: none;
@@ -810,6 +821,17 @@ svg {
     color: var(--slate);
     background: none;
     box-shadow: inset 0 0 0 2px var(--line);
+  }
+
+  &.back {
+    color: var(--orange);
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--orange);
+
+    &:hover:enabled {
+      color: var(--night);
+      background: var(--orange);
+    }
   }
 }
 
@@ -1553,15 +1575,101 @@ svg {
   }
 }
 
-/* A phone on its side: the river and the controls, the list below. */
+@media (min-width: 960px) and (min-height: 820px) {
+  .river {
+    height: clamp(300px, 46svh, 640px);
+  }
+}
+
+/* A phone on its side: two columns, and the controls in a single row. */
 @media (max-height: 480px) and (orientation: landscape) {
+  :root {
+    --dock: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  .top {
+    padding-block: calc(4px + env(safe-area-inset-top)) 2px;
+  }
+
+  .floor {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
+    align-items: start;
+  }
+
   .stage {
-    --most: 2.6rem;
+    position: sticky;
+    top: 0;
+    --most: 2.4rem;
   }
 
   .river {
-    height: 46svh;
-    min-height: 150px;
+    height: 40svh;
+    min-height: 140px;
+  }
+
+  .set {
+    margin-top: 0;
+  }
+
+  .dock {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 16px;
+    padding-block: 10px calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .ribbon {
+    flex: 1;
+  }
+
+  .dock-text {
+    display: none;
+  }
+
+  .play {
+    width: 52px;
+    height: 52px;
+  }
+
+  .welcome {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    column-gap: 6vw;
+    padding-block: 12px;
+
+    & .m-logo {
+      grid-row: 1 / 4;
+      align-self: center;
+    }
+
+    & .mascot {
+      width: 50svh;
+    }
+
+    & .m-word {
+      width: 46svh;
+    }
+
+    & h1 {
+      margin-top: 0;
+      font-size: min(12svh, 6vw);
+    }
+
+    & > p {
+      margin-top: 8px;
+      max-width: 40ch;
+    }
+
+    & .big {
+      min-height: 46px;
+      font-size: 1rem;
+    }
+  }
+
+  .welcome-do {
+    margin-top: 12px;
   }
 }
 

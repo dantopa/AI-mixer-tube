@@ -541,6 +541,16 @@ Service modules:
 - **One fixed signing key for the owner's profile build (2026-11-10)**: the profile APK was signed with each build machine's `~/.android/debug.keystore`, which is lost with every new cloud container, so a new build would not install over the owner's app (different certificate: uninstall = losing marks, ratings, analyses, the Claude key). `androidApp` now signs `profile` with `signing/bagracho-dev.p12` (PKCS12, alias `bagracho`, RSA 4096, SHA-256 `2f0d9601…6b634704`), committed because PKCS12 is encrypted; the password is NOT in the repo (public): `bagracho.signing.password` in `local.properties` or `BAGRACHO_SIGNING_PASSWORD`; the owner keeps it and hands it to a new session. Without it the build warns and falls back to the debug key. The build-bn APK was the first with this key (the owner reinstalled once).
 - **The DJ log (2026-09-30)**: `DjLog` is the single sink for every DJ component (ring of 3000 lines, rotating `filesDir/dj/dj-debug.log` 1 MB x 2, Logcat tag `DJ`); Settings -> AI DJ mode -> DJ log (or the chip on Now Playing) shows it live with Copy / Share / Clear, "Run analysis now" and a self-check. Read it before guessing when the DJ "waits for analysis": three bugs that each kept it waiting forever were found by reading the pipeline (an `Error` from a failed ONNX load ended the scheduler loop; `CompositeAnalyzer` without a neural grid kept the DSP analyzer's id, which `AnalysisStore` deletes as stale; store reads queued behind the running decode on the same thread).
 
+#### 9. **web/** - Bagracho, the web app (fork addition, 2026-12-31)
+The owner's new direction: a DJ that lives in the browser, written from scratch. It shares NOTHING with the Kotlin code (the Android app stays where it is, last build bs). Read `web/README.md` first (Spanish: architecture, measured numbers, what was not verified) and `web/docs/fuentes-de-audio.md` before touching the sources.
+- **Stack**: TypeScript strict (`erasableSyntaxOnly`, `.ts` in imports: Node runs the files directly), Vite, Preact + signals, Vitest, plain CSS. `npm test` (unit), `npm run e2e` (the BUILT app in Chromium through `playwright-core`; the browser is not downloaded), `npm run typecheck` (four projects). The JetBrains and Compose rules of this file do not apply there.
+- **The idea to keep**: the set is a DOCUMENT (songs + transitions) compiled to one timeline (`src/core/mix/set.ts`), and one renderer (`src/core/engine/renderer.ts`) plays it, seeks, previews and exports. Alignment is arithmetic, not two players chasing each other, which is what the Android work fought for months. `playback.e2e.ts` compares what leaves the browser with that renderer sample by sample: never let the two differ.
+- **Layers**: `src/core` imports nothing outside itself and never touches the browser. `src/app/booth.ts` holds the state and every use case. `src/app/library.ts` is the PORT to the music; `src/sources` implements it. Nothing outside a connector's folder may name a source (`newConnector.test.ts` checks it).
+- **Threads**: ear worker (analysis; Beat This! small, `models/beats.onnx`, prepared by `tools/prepare_model.py`), DJ worker (plans and renders 2 s ahead), AudioWorklet (only plays finished chunks; `take` numbers the jumps), tape worker (MP3/WAV export).
+- **Rules with a reason**: an analysis is stored per exact FILE (`DeckAudio.audio`), never per song, because another file of the same recording starts elsewhere. `DeckAudio` can only be minted by the sources' gate: a source without permission to mix cannot reach a deck. Whatever has started, or starts within 1.5 s, is never replanned (`COMMITTED`). `Math.fround` in `limiter.ts` is load-bearing.
+- **Traps already paid for**: Vitest sets NODE_ENV=test, so an e2e build must force `production`. The offline cache must ignore `Vary`. ONNX Runtime needs its own `.mjs` file (`wasmPaths.mjs`), or its helper threads run our worker. A cross-origin frame allows no service worker, no downloads and no isolation: `MODEL_INSIDE=1`, `VITE_SOURCES` and `window.giveFile` exist for that.
+- **Not verified**: a real phone (heat, lock screen, Bluetooth), Safari, Firefox, Drive with a real account, and nobody has judged the mixes by ear. Nothing is deployed. Audius cannot be mixed in production builds until they confirm it in writing.
+
 ## 🛠️ Key Technologies
 
 ### Android/Mobile
@@ -1322,6 +1332,6 @@ After completing any of the following types of changes, the AI agent **MUST** up
 
 *This document helps AI Agents quickly understand the SimpMusic project. Update regularly when there are major changes to architecture or structure.*
 
-**Last updated**: 2026-11-11
+**Last updated**: 2026-12-31
 **Project version**: Check latest release on GitHub
 **Maintained by**: maxrave-dev and contributors

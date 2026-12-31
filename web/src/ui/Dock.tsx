@@ -29,29 +29,27 @@ export function Dock({ booth }: { booth: Booth }) {
           <Icon name={playing ? 'pause' : 'play'} size={32} />
         </button>
         <div class="dock-text">
-          {booth.cameFrom.value !== null ? (
-            <button type="button" class="link" onClick={() => booth.goBack()}>
-              <Icon name="back" size={20} /> Volver a {clock(booth.cameFrom.value / SAMPLE_RATE)}
-            </button>
-          ) : (
-            <>
-              <strong>{song ? plainTitle(song.title) : ''}</strong>
-              <span>{now.mixing !== null && next ? `Enganchando con ${plainTitle(next.title)}` : next && now.nextIn !== null ? `${clock(now.nextIn)} para ${plainTitle(next.title)}` : plan ? clock(booth.heard() / SAMPLE_RATE) : ''}</span>
-            </>
-          )}
+          <strong>{song ? plainTitle(song.title) : ''}</strong>
+          <span>{now.mixing !== null && next ? `Enganchando con ${plainTitle(next.title)}` : next && now.nextIn !== null ? `${clock(now.nextIn)} para ${plainTitle(next.title)}` : plan ? clock(booth.heard() / SAMPLE_RATE) : ''}</span>
         </div>
-        <button
-          type="button"
-          class="hook-now"
-          disabled={!next || now.mixing !== null || !playing || pressed.value}
-          onClick={() => {
-            pressed.value = true
-            booth.mixNow()
-            setTimeout(() => (pressed.value = false), 4000)
-          }}
-        >
-          <Icon name="hook" /> Enganchá ya
-        </button>
+        {booth.cameFrom.value !== null ? (
+          <button type="button" class="hook-now back" onClick={() => booth.goBack()}>
+            <Icon name="back" /> Volver a {clock(booth.cameFrom.value / SAMPLE_RATE)}
+          </button>
+        ) : (
+          <button
+            type="button"
+            class="hook-now"
+            disabled={!next || now.mixing !== null || !playing || pressed.value}
+            onClick={() => {
+              pressed.value = true
+              booth.mixNow()
+              setTimeout(() => (pressed.value = false), 4000)
+            }}
+          >
+            <Icon name="hook" /> Enganchá ya
+          </button>
+        )}
       </div>
     </footer>
   )

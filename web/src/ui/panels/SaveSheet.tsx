@@ -1,8 +1,8 @@
 import { useSignal } from '@preact/signals'
-import { useEffect, useMemo } from 'preact/hooks'
 import type { Booth } from '../../app/booth.ts'
 import type { Tape } from '../../app/tape.ts'
 import { SAMPLE_RATE } from '../../core/audio.ts'
+import { canSend, give } from '../../platform/give.ts'
 import type { TapeFormat } from '../../platform/workers/tape.protocol.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
@@ -16,11 +16,9 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
   const plan = booth.plan.value
   const now = tape.state.value
   const file = now.state === 'done' ? now.file : null
-  const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
   const ready = plan !== null && plan.songs.length > 0 && plan.songs.every((id) => booth.analysisOf(id))
   const credited = booth.songs.value.filter((s) => s.credit && plan?.songs.includes(s.id))
-  const share = file && navigator.canShare?.({ files: [file] }) ? () => void navigator.share({ files: [file], title: file.name }).catch(() => {}) : null
+  const send = file && canSend(file) ? () => void navigator.share({ files: [file], title: file.name }).catch(() => {}) : null
 
   return (
     <Sheet title="Guardar el enganchado" onClose={close}>
@@ -42,14 +40,14 @@ export function SaveSheet({ booth, tape }: { booth: Booth; tape: Tape }) {
             Listo: {file.name}, {size(file.size)}.
           </p>
           <div class="try">
-            {share && (
-              <button type="button" class="big" onClick={share}>
+            {send && (
+              <button type="button" class="big" onClick={send}>
                 <Icon name="share" /> Mandarlo
               </button>
             )}
-            <a class={share ? 'big ghost' : 'big'} href={url!} download={file.name}>
+            <button type="button" class={send ? 'big ghost' : 'big'} onClick={() => void give(file).catch(() => {})}>
               <Icon name="save" /> Bajarlo
-            </a>
+            </button>
           </div>
           {credited.length > 0 && <p class="credit">Si lo compartís, nombrá a: {credited.map((s) => s.credit!.text + (s.credit!.licence ? ` (${s.credit!.licence})` : '')).join('; ')}.</p>}
           <div class="actions">

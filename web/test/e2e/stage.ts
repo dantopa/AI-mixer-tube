@@ -30,7 +30,9 @@ export class Stage {
   /** Chooses files in the system's dialog, the way a person does. */
   async choose(paths: string[]): Promise<void> {
     const button = this.page.getByRole('button', { name: /^(Elegir temas|De este aparato)$/ })
-    if ((await button.count()) === 0) await this.page.getByRole('button', { name: 'Sumar', exact: true }).click()
+    const add = this.page.getByRole('button', { name: 'Sumar', exact: true })
+    await button.or(add).first().waitFor()
+    if ((await button.count()) === 0) await add.click()
     const dialog = this.page.waitForEvent('filechooser')
     await button.click()
     await (await dialog).setFiles(paths)

@@ -156,6 +156,8 @@ export interface Library {
   different(doubt: Pick<Doubt, 'source' | 'track'>): Tune
   /** These are in the set: remembered even if they are never opened. */
   keep(tunes: string[]): void
+  /** Out of the catalogue for good, with the copy of its file if the app keeps one. */
+  forget(tune: string): Promise<void>
   /** What the last `pick` left out, and why. */
   refusals(): { name: string; why: string }[]
   /** Bytes of songs kept on this device, and a way to let go of them. */

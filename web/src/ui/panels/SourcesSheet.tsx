@@ -13,6 +13,13 @@ export function SourcesSheet({ booth }: { booth: Booth }) {
   const sources = library.sources()
   const doubts = library.doubts()
   const kept = library.kept()
+  const sure = useSignal(false)
+  const inSet = new Set(booth.songs.value.map((s) => s.id))
+  const loose = library.recent(10_000).filter((t) => !inSet.has(t.id))
+  const forgetAll = async () => {
+    sure.value = false
+    for (const t of loose) await library.forget(t.id)
+  }
   const move = (i: number, by: number) => {
     const ids = sources.map((s) => s.id)
     ids.splice(i + by, 0, ...ids.splice(i, 1))
@@ -49,11 +56,18 @@ export function SourcesSheet({ booth }: { booth: Booth }) {
         </section>
       )}
       <NewPlugin library={library} />
-      {kept > 1e6 && (
+      {(kept > 1e6 || loose.length > 0) && (
         <div class="actions">
-          <button type="button" onClick={() => void library.letGo()}>
-            <Icon name="out" /> Soltar {Math.round(kept / 1e6)} MB de temas guardados
-          </button>
+          {kept > 1e6 && (
+            <button type="button" onClick={() => void library.letGo()}>
+              <Icon name="out" /> Soltar {Math.round(kept / 1e6)} MB de temas bajados
+            </button>
+          )}
+          {loose.length > 0 && (
+            <button type="button" onClick={() => (sure.value ? void forgetAll() : (sure.value = true))}>
+              <Icon name="close" /> {sure.value ? `Sí, olvidar ${loose.length}` : `Olvidar ${loose.length === 1 ? 'el tema que no está' : `los ${loose.length} temas que no están`} en el enganchado`}
+            </button>
+          )}
         </div>
       )}
     </Sheet>
