@@ -7,6 +7,7 @@ import {
   type PlayableRequest,
   type ScanPage,
   type SearchPage,
+  type Seed,
   type SourceConnector,
   type SourceTrack,
   type TrackQuery,
@@ -38,6 +39,8 @@ export class Fake implements SourceConnector {
   /** Gives this instead of the bytes of the song. */
   gives: ((id: string, r: PlayableRequest) => Playable | Promise<Playable>) | null = null
   searching: ((q: TrackQuery, signal?: AbortSignal) => Promise<SearchPage>) | null = null
+  /** With `similar: true` among its capabilities. */
+  goesWith: ((seed: Seed, signal?: AbortSignal) => Promise<SearchPage>) | null = null
   scanning: ((cursor?: string, signal?: AbortSignal) => Promise<ScanPage>) | null = null
   /** Songs it has been asked for, in order. */
   readonly asked: string[] = []
@@ -75,6 +78,9 @@ export class Fake implements SourceConnector {
   async search(q: TrackQuery, signal?: AbortSignal): Promise<SearchPage> {
     if (this.searching) return this.searching(q, signal)
     return { tracks: this.songs.filter((s) => plain(s.title).includes(plain(q.text))) }
+  }
+  async similar(seed: Seed, signal?: AbortSignal): Promise<SearchPage> {
+    return this.goesWith ? this.goesWith(seed, signal) : { tracks: [] }
   }
   async scan(cursor?: string, signal?: AbortSignal): Promise<ScanPage> {
     if (this.scanning) return this.scanning(cursor, signal)

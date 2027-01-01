@@ -1,10 +1,11 @@
 import type { PluginOffer } from '../../app/library.ts'
 import { withTimeout } from '../errors.ts'
+import { homeIsClosed } from './home.ts'
 import { isAtHome, originOf } from './hosts.ts'
 import { readManifest, type PluginManifest } from './manifest.ts'
 import { sha256 } from './pin.ts'
 import { PluginRefused } from './refused.ts'
-import { WORDS } from './words.ts'
+import { sentence, WORDS } from './words.ts'
 
 /** Everything needed to run a plugin again, offline and exactly as it was approved. Plain data, to be stored as it is. */
 export interface InstalledPlugin {
@@ -23,6 +24,8 @@ export interface InstalledPlugin {
 }
 
 const TIME = 15_000
+/** At home the browser asks the person first, and somebody has to read it. */
+const TIME_AT_HOME = 60_000
 const MANIFEST_SIZE = 64_000
 const CODE_SIZE = 1_000_000
 
@@ -45,7 +48,12 @@ export async function inspectPlugin(address: string): Promise<PluginOffer> {
     version: manifest.version,
     hosts: manifest.hosts,
     wantsToMix: can.canMix,
-    can: [...(can.search ? [WORDS.search] : []), ...(can.libraryScan ? [WORDS.scan] : [])],
+    can: [
+      ...(can.search ? [WORDS.search] : []),
+      ...(can.search && can.links ? [WORDS.links] : []),
+      ...(can.similar ? [WORDS.similar] : []),
+      ...(can.libraryScan ? [WORDS.scan] : []),
+    ],
     settings: manifest.settings.map(({ key, label, secret, required, placeholder }) => ({
       key,
       label,
@@ -107,16 +115,18 @@ function completed(address: string): string {
 }
 
 async function read(address: string, most: number, otherwise: string): Promise<{ text: string; url: string }> {
+  const home = isAtHome(new URL(address).origin)
   let response: Response
   try {
     response = await fetch(address, {
       credentials: 'omit',
       cache: 'no-cache',
       referrerPolicy: 'no-referrer',
-      signal: withTimeout(TIME),
+      signal: withTimeout(home ? TIME_AT_HOME : TIME),
     })
   } catch (e) {
-    throw new PluginRefused(`${otherwise} ${WORDS.unreachable}`, { cause: e })
+    const why = !home ? WORDS.unreachable : (await homeIsClosed()) ? sentence(WORDS.closed) : WORDS.unreachableAtHome
+    throw new PluginRefused(`${otherwise} ${why}`, { cause: e })
   }
   if (!response.ok || !originOf(response.url)) throw new PluginRefused(otherwise)
   const text = await response.text()

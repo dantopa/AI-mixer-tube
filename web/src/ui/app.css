@@ -465,6 +465,44 @@ svg {
   }
 }
 
+.endless {
+  flex-basis: 100%;
+  gap: 14px;
+  padding-bottom: 10px;
+
+  & span {
+    display: grid;
+  }
+
+  & small {
+    color: var(--muted);
+    font-size: 0.95rem;
+    font-weight: 400;
+  }
+}
+
+/* The radio, wherever it has been. */
+.endless .icon,
+.row-text .icon {
+  display: inline;
+  margin-right: 4px;
+  vertical-align: -3px;
+}
+
+.past {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 var(--side);
+  color: var(--muted);
+  font-weight: 600;
+
+  &:hover {
+    color: var(--cream);
+  }
+}
+
 .asleep {
   display: flex;
   align-items: center;
@@ -1297,6 +1335,23 @@ svg {
   gap: 6px;
 }
 
+.whole {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 8px;
+
+  & .big {
+    min-height: 54px;
+    justify-self: start;
+    font-size: 1.05rem;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+}
+
 .tune {
   display: flex;
   align-items: center;
@@ -1408,7 +1463,7 @@ svg {
     gap: 14px;
   }
 
-  & p {
+  & p:not(.wrong) {
     color: var(--muted);
   }
 }

@@ -2,11 +2,12 @@ import type { ConnectionStatus, SourceConnector } from '../contract.ts'
 import { asSourceError, isAbort, racing, SourceError } from '../errors.ts'
 import { readAccount, readPlayable, readScanPage, readSearchPage } from './answers.ts'
 import { openCage, type OpenLine } from './cage.ts'
+import { homeIsClosed } from './home.ts'
 import { isAtHome } from './hosts.ts'
 import type { InstalledPlugin } from './inspect.ts'
 import { LIMITS, NoCage, Session, type Limits, type Question } from './session.ts'
 import type { PluginManifest } from './manifest.ts'
-import { WORDS } from './words.ts'
+import { sentence, WORDS } from './words.ts'
 
 /** Failures in a row after which a plugin is turned off: one that hangs would otherwise make every search wait for it. */
 const STRIKES = 3
@@ -61,7 +62,10 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
       if (isAbort(e)) throw e
       // It answered, although with a "no": it is alive.
       if (!mine.over) strikes = 0
-      const failure = e instanceof NoCage ? new SourceError('unavailable', e.message, { sourceId: id }) : asSourceError(e, id)
+      let failure = e instanceof NoCage ? new SourceError('unavailable', e.message, { sourceId: id }) : asSourceError(e, id)
+      // The plugin cannot know: to it, a server that is off and a browser that says no look the same.
+      if (failure.code === 'offline' && hosts.some(isAtHome) && (await homeIsClosed()))
+        failure = new SourceError('offline', failure.message, { sourceId: id, words: WORDS.closed, cause: e })
       // For whoever is writing the plugin.
       console.debug(`[${id}] ${question.method}: ${failure.code}: ${failure.message}`)
       throw failure
@@ -117,6 +121,9 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
     ...(manifest.capabilities.search && {
       search: (query, signal) => ask({ method: 'search', args: [query], limit: limits.search }, (v) => readSearchPage(v, hosts), signal),
     }),
+    ...(manifest.capabilities.similar && {
+      similar: (seed, signal) => ask({ method: 'similar', args: [seed], limit: limits.similar }, (v) => readSearchPage(v, hosts), signal),
+    }),
     ...(manifest.capabilities.libraryScan && {
       scan: (cursor, signal) => ask({ method: 'scan', args: [cursor], limit: limits.scan }, (v) => readScanPage(v, hosts), signal),
     }),
@@ -145,6 +152,7 @@ function missing(manifest: PluginManifest, settings: Record<string, string>): Co
 
 /** Why it did not connect, for the person who typed the address and the password. The plugin itself is fine: it said so. */
 function inWords(e: SourceError, hosts: readonly string[]): string {
+  if (e.words) return sentence(e.words)
   switch (e.code) {
     case 'unauthorised':
       return WORDS.unauthorised

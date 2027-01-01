@@ -32,7 +32,7 @@ página ──── cabina (src/app) ──── fuentes (src/sources)
 | `src/app`           | La cabina: el estado de la app y todo lo que una persona puede hacer                                                    |
 | `src/ui`            | La interfaz                                                                                                             |
 | `src/sources`       | De dónde sale la música ([diseño](docs/fuentes-de-audio.md))                                                            |
-| `plugins`           | Cómo conectar un servidor propio ([guía](plugins/README.md))                                                            |
+| `plugins`           | Cómo conectar un servidor propio ([guía](plugins/README.md)), y [el pescador](plugins/youtube/README.md)                |
 | `server`            | Un backend opcional para los nombres oficiales de los temas ([guía](server/README.md))                                  |
 
 `core` no importa nada de las otras carpetas, y la app no conoce ninguna fuente por su nombre: agregar una no toca ni la cabina ni la interfaz.
@@ -48,6 +48,12 @@ página ──── cabina (src/app) ──── fuentes (src/sources)
 | **Eco**     | Corta y queda resonando. Es la salida cuando los tempos no se encuentran                  |
 
 Durante un enganche el tempo va del de un tema al del otro. Cada tema suena solo a su velocidad, copiado muestra por muestra, y se estira más cuanto menos se escucha.
+
+### Que no pare
+
+Con música sonando y menos de tres temas por delante, la radio (`src/app/radio.ts`) sale a buscar parecidos al último que eligió la persona. Los trae alguna fuente que sepa; hoy, la única es [el pescador](plugins/youtube/README.md), que trae YouTube Music desde el propio aparato. Lo que elige la persona siempre va antes que lo que trajo la radio, lo que no se pudo mezclar se va sin molestar, y si la fuente no contesta, vuelve a probar cada vez más espaciado.
+
+Una lista larga no se trae de golpe: se bajan y se escuchan los 8 temas que siguen en un teléfono, 24 en una computadora. Los archivos propios se escuchan todos, porque no gastan datos y conocerlos mejora el orden.
 
 ## Lo que se midió
 
@@ -91,7 +97,7 @@ Se configura al compilar, con variables de entorno. Ninguna es secreta: todo lo 
 
 ## Cómo se prueba
 
-`test/fixtures/venue.ts` pone la cabina, el DJ y el parlante de verdad a tocar en Node, con un reloj propio: un minuto de música pasa en un segundo o dos, siempre igual. Ahí está escrito como prueba todo lo que alguna vez se rompió. `npm run e2e` repite lo importante en un navegador, y compara muestra por muestra lo que sale del parlante con lo planeado.
+`test/fixtures/venue.ts` pone la cabina, el DJ y el parlante de verdad a tocar en Node, con un reloj propio: un minuto de música pasa en un segundo o dos, siempre igual. Ahí está escrito como prueba todo lo que alguna vez se rompió. `npm run test:pescador` prueba el pescador, que es Python. `npm run e2e` repite lo importante en un navegador, y compara muestra por muestra lo que sale del parlante con lo planeado.
 
 ## Qué navegador necesita
 
@@ -100,6 +106,7 @@ Chrome o Edge 120, Safari 17.4 (iPhone con iOS 17.4) o Firefox 124, o más nuevo
 ## Sin verificar
 
 - **En un teléfono de verdad.** Se probó en Chromium, con pantallas de celular emuladas. Falta ver el calor, la pantalla bloqueada, los auriculares Bluetooth y todo Safari y Firefox.
+- **El pescador bajando de YouTube.** A la máquina donde se hizo, YouTube le pide comprobar que no es un robot. Se probó lo demás: buscar, abrir listas y armar la radio contra YouTube Music; bajar, con yt-dlp contra otro servidor; instalar, en un Termux de verdad (pero en una PC); y la app entera con un YouTube de mentira.
 - **De oído.** Las medidas dicen que los enganches caen donde tienen que caer. Que además gusten, lo dice alguien que baila.
 
 ## Licencias

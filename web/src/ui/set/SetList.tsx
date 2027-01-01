@@ -1,3 +1,4 @@
+import { useComputed } from '@preact/signals'
 import { useRef } from 'preact/hooks'
 import type { Booth } from '../../app/booth.ts'
 import type { Tune } from '../../app/library.ts'
@@ -6,6 +7,7 @@ import { Icon } from '../bits/Icon.tsx'
 import { Picture } from '../bits/Picture.tsx'
 import { inksOf, type Ink } from '../inks.ts'
 import { useLibrary } from '../panels/useLibrary.ts'
+import { pastOf, showPast } from '../past.ts'
 import { open } from '../sheets.ts'
 import { bars, clock, doing, keyInWords, plainTitle, STYLE_NAMES } from '../words.ts'
 import { useSortable, useTravel } from './sortable.ts'
@@ -21,13 +23,21 @@ export function SetList({ booth }: { booth: Booth }) {
   const mixing = booth.isMixing.value
   const settled = booth.settled.value
   const inks = inksOf(songs)
-  useSortable(list, (id, to) => {
+  const past = pastOf(booth)
+  useSortable(list, (id, row) => {
+    const to = row + past
     booth.move(id, to)
     const tune = songs.find((s) => s.id === id)
     say(`${tune?.title ?? 'El tema'}, ahora en el lugar ${to + 1} de ${songs.length}`)
   })
   useTravel(list, songs.map((s) => s.id).join())
-  const length = plan ? plan.length / SAMPLE_RATE : 0
+  // How long it is can only be told when it is all there, and a radio never is.
+  const whole = useComputed(
+    () =>
+      !(booth.radio.on.value && booth.radio.able.value) &&
+      booth.songs.value.every((s) => ['ready', 'failed'].includes(booth.hearing.value.get(s.id)?.state ?? '')),
+  )
+  const length = plan && whole.value ? plan.length / SAMPLE_RATE : 0
 
   return (
     <section class="set" aria-labelledby="set-title">
@@ -56,10 +66,18 @@ export function SetList({ booth }: { booth: Booth }) {
           </button>
         </p>
       ))}
-      <ol ref={list} class="songs">
-        {songs.map((song, i) => {
+      {(past > 0 || showPast.value) && (
+        <button type="button" class="past" aria-expanded={showPast.value} onClick={() => (showPast.value = !showPast.value)}>
+          <Icon name={showPast.value ? 'up' : 'down'} size={20} />{' '}
+          {showPast.value ? 'Esconder los que ya sonaron' : `Ver los ${past} que ya sonaron`}
+        </button>
+      )}
+      <ol ref={list} class="songs" start={past + 1}>
+        {songs.slice(past).map((song, row) => {
+          const i = row + past
           const at = plan?.songs.indexOf(song.id) ?? -1
-          const before = at > 0 ? songs.find((s) => s.id === plan!.songs[at - 1]) : undefined
+          // Nothing ties the first one in sight to a song that is out of it.
+          const before = at > 0 && !(past > 0 && row === 0) ? songs.find((s) => s.id === plan!.songs[at - 1]) : undefined
           return (
             <li
               key={song.id}
@@ -84,6 +102,17 @@ export function SetList({ booth }: { booth: Booth }) {
         })}
       </ol>
       <div class="after">
+        {booth.radio.able.value && (
+          <label class="switch endless">
+            <input type="checkbox" checked={booth.radio.on.value} onChange={(e) => (booth.radio.on.value = e.currentTarget.checked)} />
+            <span>
+              <strong>Que no pare</strong>
+              <small>
+                <Icon name="radio" size={16} /> Cuando quedan pocos, suma parecidos
+              </small>
+            </span>
+          </label>
+        )}
         <button type="button" onClick={() => open({ kind: 'add' })}>
           <Icon name="plus" /> Sumar temas
         </button>
@@ -96,8 +125,9 @@ export function SetList({ booth }: { booth: Booth }) {
 }
 
 function Row({ booth, song, loose }: { booth: Booth; song: Tune; loose: boolean }) {
-  const h = booth.hearing.value.get(song.id)
-  const a = booth.analysisOf(song.id)
+  // Each row hears about its own song and no other: in a long list, one that is listened to would draw hundreds again.
+  const h = useComputed(() => booth.hearing.value.get(song.id)).value
+  const a = h?.state === 'ready' ? h.analysis : null
   const busy = doing(h)
   const share = h?.state === 'listening' ? h.share : h?.state === 'opening' ? 0.02 : null
   const failed = h?.state === 'failed'
@@ -107,7 +137,15 @@ function Row({ booth, song, loose }: { booth: Booth; song: Tune; loose: boolean 
         <Cover song={song} booth={booth} />
         <span class="row-text">
           <strong>{plainTitle(song.title)}</strong>
-          <span>{busy ?? [song.artist, song.version].filter(Boolean).join(', ')}</span>
+          <span>
+            {booth.fillers.value.has(song.id) && (
+              <>
+                <Icon name="radio" size={16} />
+                <span class="unseen">Lo trajo él. </span>
+              </>
+            )}
+            {busy ?? [song.artist, song.version].filter(Boolean).join(', ')}
+          </span>
         </span>
         {a && (
           <span class="row-facts">
@@ -128,7 +166,8 @@ function Row({ booth, song, loose }: { booth: Booth; song: Tune; loose: boolean 
 
 /** The song's cover, or a little piece of its own wave printed in its ink. */
 function Cover({ song, booth }: { song: Tune; booth: Booth }) {
-  return <Picture className="cover" src={song.cover} instead={<Sketch wave={booth.waveOf(song.id)} />} />
+  const wave = useComputed(() => booth.waveOf(song.id)).value
+  return <Picture className="cover" src={song.cover} instead={<Sketch wave={wave} />} />
 }
 
 function Sketch({ wave }: { wave: Uint8Array | null }) {

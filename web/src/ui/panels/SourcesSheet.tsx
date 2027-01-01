@@ -3,12 +3,15 @@ import type { Booth } from '../../app/booth.ts'
 import type { Library, PluginOffer, Source } from '../../app/library.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
-import { close } from '../sheets.ts'
+import { close, open } from '../sheets.ts'
 import { plainTitle } from '../words.ts'
 import { useLibrary } from './useLibrary.ts'
 
-/** Every place music comes from: which are on, which goes first, and how to bring one of your own. */
-export function SourcesSheet({ booth }: { booth: Booth }) {
+/**
+ * Every place music comes from: which are on, which goes first, and how to bring one of your own. [plugin]: one that asks to
+ * be added, and then the sheet is about that.
+ */
+export function SourcesSheet({ booth, plugin }: { booth: Booth; plugin?: string }) {
   const library = useLibrary(booth.library)
   const sources = library.sources()
   const doubts = library.doubts()
@@ -25,6 +28,12 @@ export function SourcesSheet({ booth }: { booth: Booth }) {
     ids.splice(i + by, 0, ...ids.splice(i, 1))
     library.setOrder(ids)
   }
+  if (plugin)
+    return (
+      <Sheet title="Una fuente nueva" onClose={close}>
+        <NewPlugin library={library} given={plugin} />
+      </Sheet>
+    )
   return (
     <Sheet title="De dónde sale la música" onClose={close} wide>
       <p class="lead">Si un tema está en más de un lado, se usa el primero de esta lista que lo tenga. Si ese falla, el que sigue.</p>
@@ -62,7 +71,10 @@ export function SourcesSheet({ booth }: { booth: Booth }) {
           ))}
         </section>
       )}
-      <NewPlugin library={library} />
+      <details class="plugin">
+        <summary>Sumar una fuente tuya</summary>
+        <NewPlugin library={library} />
+      </details>
       {(kept > 1e6 || loose.length > 0) && (
         <div class="actions">
           {kept > 1e6 && (
@@ -151,8 +163,8 @@ function SourceRow({
 }
 
 /** Bringing a source of your own: its address, what it asks for, and only then yes. */
-function NewPlugin({ library }: { library: Library }) {
-  const address = useSignal('')
+function NewPlugin({ library, given = '' }: { library: Library; given?: string }) {
+  const address = useSignal(given)
   const offer = useSignal<PluginOffer | null>(null)
   const busy = useSignal(false)
   const wrong = useSignal<string | null>(null)
@@ -170,8 +182,7 @@ function NewPlugin({ library }: { library: Library }) {
   }
   const o = offer.value
   return (
-    <details class="plugin">
-      <summary>Sumar una fuente tuya</summary>
+    <div class="plugin">
       {!o ? (
         <form
           onSubmit={(e) => {
@@ -183,27 +194,42 @@ function NewPlugin({ library }: { library: Library }) {
             })
           }}
         >
-          <p>Un plugin conecta tu servidor de música (Navidrome, un NAS) con el bagre. Pegá la dirección de su plugin.json:</p>
-          <div class="field">
-            <input
-              type="url"
-              required
-              placeholder="https://"
-              value={address.value}
-              onInput={(e) => (address.value = e.currentTarget.value)}
-              aria-label="Dirección del plugin"
-            />
-            <button type="submit" class="pill" disabled={busy.value}>
+          {given ? (
+            <p>Un programa que está en {siteOf(given)} quiere traerte música. Si lo prendiste vos, dale.</p>
+          ) : (
+            <p>Un plugin conecta tu servidor de música (Navidrome, un NAS) con el bagre. Pegá la dirección de su plugin.json:</p>
+          )}
+          {isHere(address.value) && (
+            <p>El navegador te puede preguntar si dejás que Bagracho hable con otros programas de este aparato. Decile que sí.</p>
+          )}
+          {given ? (
+            <button type="submit" class="big" disabled={busy.value}>
               Ver qué pide
             </button>
-          </div>
-          <button
-            type="button"
-            class="link"
-            onClick={() => (address.value = new URL('plugins/subsonic/plugin.json', document.baseURI).href)}
-          >
-            Usar el de Navidrome y Subsonic
-          </button>
+          ) : (
+            <>
+              <div class="field">
+                <input
+                  type="url"
+                  required
+                  placeholder="https://"
+                  value={address.value}
+                  onInput={(e) => (address.value = e.currentTarget.value)}
+                  aria-label="Dirección del plugin"
+                />
+                <button type="submit" class="pill" disabled={busy.value}>
+                  Ver qué pide
+                </button>
+              </div>
+              <button
+                type="button"
+                class="link"
+                onClick={() => (address.value = new URL('plugins/subsonic/plugin.json', document.baseURI).href)}
+              >
+                Usar el de Navidrome y Subsonic
+              </button>
+            </>
+          )}
         </form>
       ) : (
         <form
@@ -211,6 +237,10 @@ function NewPlugin({ library }: { library: Library }) {
             e.preventDefault()
             void attempt(async () => {
               await library.installPlugin(o, { mix: mix.value, settings: values.value })
+              const added = library.sources().find((s) => s.plugin && s.name === o.name)
+              // It works: what anybody wants next is to look for a song.
+              if (added?.state === 'ready' && added.searches) return void open({ kind: 'add' })
+              if (given) throw new Error(added?.detail ?? 'No anduvo')
               offer.value = null
               address.value = ''
             })
@@ -261,6 +291,12 @@ function NewPlugin({ library }: { library: Library }) {
           {wrong.value}
         </p>
       )}
-    </details>
+    </div>
   )
 }
+
+/** "este aparato", "plugins.ejemplo.com": where it is, without the rest of its address, which may carry a key. */
+const siteOf = (address: string): string => (isHere(address) ? 'este aparato' : URL.canParse(address) ? new URL(address).host : address)
+
+/** A program on this very device. */
+const isHere = (address: string): boolean => /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+)([:/]|$)/i.test(address)

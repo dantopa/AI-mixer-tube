@@ -12,6 +12,7 @@ import { Drawer } from '../platform/storage/drawer.ts'
 import type { FromDj, PlannedSet, ToDj } from '../platform/workers/dj.protocol.ts'
 import type { FromEar, ToEar } from '../platform/workers/ear.protocol.ts'
 import { CannotPlay, type Library, type Source, type Tune } from './library.ts'
+import { Radio } from './radio.ts'
 
 /** How far the DJ is with a song. */
 export type Hearing =
@@ -82,6 +83,12 @@ const EAR_WAITS = 5000
 /** A phone or a tablet: small battery, no fan. */
 const HANDHELD = matchMedia('(pointer: coarse)').matches
 
+/**
+ * Songs after the one playing that are brought from outside and listened to. The rest of a long list waits its turn: it may
+ * be hours until it plays, and each one costs data, battery and heat.
+ */
+const REACH = HANDHELD ? 8 : 24
+
 class TooLong extends Error {}
 
 /** What survives closing the page. */
@@ -91,6 +98,9 @@ interface Desk {
   autoOrder: boolean
   taste: Taste
   wishes: [string, Wish][]
+  /** Those of [tunes] that the radio brought. */
+  fillers?: string[]
+  radio?: boolean
 }
 
 /**
@@ -106,6 +116,8 @@ export class Booth {
   readonly wishes = signal<ReadonlyMap<string, Wish>>(new Map())
   /** The DJ picks the order of what has not played yet, until the person moves something by hand. */
   readonly autoOrder = signal(true)
+  /** Songs nobody asked for: the radio brought them. What the person chooses goes before them. */
+  readonly fillers = signal<ReadonlySet<string>>(new Set())
   /** The song the DJ is still waiting for, when the music had to stop for it. */
   readonly waitingFor = signal<string | null>(null)
   readonly now = signal<Now>(QUIET)
@@ -125,6 +137,7 @@ export class Booth {
   readonly settled: ReadonlySignal<number>
 
   readonly library: Library
+  readonly radio: Radio
   private readonly dj: Worker
   /** Only while there is something to listen to: the network takes hundreds of megabytes and never gives them back. */
   private ear: Worker | null = null
@@ -204,20 +217,41 @@ export class Booth {
       this.tell({ type: 'order', ids })
     })
     effect(() => this.tell({ type: 'taste', taste: this.taste.value }))
+    this.radio = new Radio(this)
     effect(() => {
+      const ids = this.songs.value.map((s) => s.id)
+      const lead = ids.indexOf(this.leading.value ?? '')
+      const byRadio = (id: string) => this.fillers.value.has(id)
+      // What the radio brought and has already played is not worth another day.
+      const tunes = ids.filter((id, i) => i >= lead || !byRadio(id))
       this.keep({
-        tunes: this.songs.value.map((s) => s.id),
+        tunes,
         autoOrder: this.autoOrder.value,
         taste: this.taste.value,
         wishes: [...this.wishes.value],
+        fillers: tunes.filter(byRadio),
+        radio: this.radio.on.value,
       })
+    })
+    // As the music goes on, songs that were too far to bother with come near.
+    effect(() => {
+      void this.settled.value
+      queueMicrotask(() => void this.listen())
     })
     library.onChange(() => (this.songs.value = this.songs.value.map((s) => library.tune(s.id) ?? s)))
     setInterval(() => this.look(), 125)
-    // What failed for lack of a connection deserves another try when there is one.
-    addEventListener('online', () => this.retry())
+    // What failed for lack of a connection deserves another try when there is one; and so does anything that may have been
+    // put right in another app, when the person comes back from it.
+    const again = () => {
+      this.retry()
+      this.radio.again()
+    }
+    addEventListener('online', again)
     const cushion = () => this.tell({ type: 'ahead', seconds: document.hidden ? AHEAD.hidden : AHEAD.visible })
-    document.addEventListener('visibilitychange', cushion)
+    document.addEventListener('visibilitychange', () => {
+      cushion()
+      if (!document.hidden) again()
+    })
     cushion()
   }
 
@@ -233,21 +267,34 @@ export class Booth {
         this.wish(from, to, wish)
       }
       this.add(desk.tunes.map((id) => this.library.tune(id)).filter((t) => t !== undefined))
+      this.fillers.value = new Set(desk.fillers)
+      this.radio.on.value = desk.radio ?? true
       this.autoOrder.value = desk.autoOrder
     })
   }
 
   // ---- the desk -------------------------------------------------------------------------------------------------------
 
-  add(tunes: Tune[]): void {
-    const known = new Set(this.songs.value.map((s) => s.id))
+  add(tunes: Tune[], by: 'person' | 'radio' = 'person'): void {
+    const songs = this.songs.value
+    const known = new Set(songs.map((s) => s.id))
     const fresh = tunes.filter((s) => !known.has(s.id) && known.add(s.id))
+    if (by === 'person') this.claim(tunes.map((s) => s.id))
     if (fresh.length === 0) return
     batch(() => {
-      this.songs.value = [...this.songs.value, ...fresh]
+      // In an order made by hand nobody else will put them in their place: before what the radio brought.
+      const first = this.settled.value
+      const filler = by === 'person' && !this.autoOrder.value ? songs.findIndex((s, i) => i >= first && this.fillers.value.has(s.id)) : -1
+      this.songs.value = songs.toSpliced(filler < 0 ? songs.length : filler, 0, ...fresh)
+      if (by === 'radio') this.fillers.value = new Set([...this.fillers.value, ...fresh.map((s) => s.id)])
       this.hear(fresh.map((s) => [s.id, { state: 'queued' }]))
     })
     void this.listen()
+  }
+
+  /** The person wants these, whoever brought them. */
+  private claim(ids: string[]): void {
+    if (ids.some((id) => this.fillers.value.has(id))) this.fillers.value = new Set([...this.fillers.value].filter((f) => !ids.includes(f)))
   }
 
   canMove(id: string): boolean {
@@ -261,6 +308,7 @@ export class Booth {
       const next = new Map(this.hearing.value)
       next.delete(id)
       this.hearing.value = next
+      this.claim([id])
     })
     if (this.busy?.id === id) this.abandon()
   }
@@ -276,29 +324,41 @@ export class Booth {
     batch(() => {
       this.autoOrder.value = false
       this.songs.value = list
+      this.claim([id])
     })
   }
 
-  /** The DJ's own order for everything that has not played. Songs it has not heard yet wait at the end. */
+  /**
+   * The DJ's own order for everything that has not played: what the person chose, and then what the radio brought. Songs it
+   * has not heard yet wait at the end.
+   */
   arrange(): void {
     const first = this.settled.value
     const songs = this.songs.value
+    const fillers = this.fillers.value
     const fixed = songs.slice(0, first)
     const ready = songs.slice(first).filter((s) => this.analysisOf(s.id))
     const rest = songs.slice(first).filter((s) => !this.analysisOf(s.id))
-    const last = fixed.findLast((s) => this.analysisOf(s.id))
-    const chain = last ? [last, ...ready] : ready
-    const order = bestOrder(
-      chain.length,
-      (a, b) => stepCost(this.analysisOf(chain[a].id)!, this.analysisOf(chain[b].id)!),
-      last ? 0 : undefined,
+    const byRadio = (s: Tune) => fillers.has(s.id)
+    const own = this.sorted(
+      ready.filter((s) => !byRadio(s)),
+      fixed.findLast((s) => this.analysisOf(s.id)),
     )
-    const sorted = order.map((i) => chain[i]).filter((s) => s !== last)
-    const list = [...fixed, ...sorted, ...rest]
+    const brought = this.sorted(ready.filter(byRadio), own.at(-1) ?? fixed.findLast((s) => this.analysisOf(s.id)))
+    const list = [...fixed, ...own, ...brought, ...rest.filter((s) => !byRadio(s)), ...rest.filter(byRadio)]
     batch(() => {
       this.autoOrder.value = true
       if (list.some((s, i) => s !== songs[i])) this.songs.value = list
     })
+  }
+
+  /** Songs already heard, in the order that suits them best after [last]. */
+  private sorted(songs: Tune[], last: Tune | undefined): Tune[] {
+    const chain = last ? [last, ...songs] : songs
+    const cost = (a: number, b: number) => stepCost(this.analysisOf(chain[a].id)!, this.analysisOf(chain[b].id)!)
+    return bestOrder(chain.length, cost, last ? 0 : undefined)
+      .map((i) => chain[i])
+      .filter((s) => s !== last)
   }
 
   /** An empty desk. */
@@ -308,6 +368,7 @@ export class Booth {
     for (const key of this.wishes.value.keys()) this.tell({ type: 'wish', ...ofPair(key), wish: null })
     batch(() => {
       this.songs.value = []
+      this.fillers.value = new Set()
       this.hearing.value = new Map()
       this.wishes.value = new Map()
       this.autoOrder.value = true
@@ -316,6 +377,7 @@ export class Booth {
       this.now.value = QUIET
     })
     this.taught.clear()
+    this.radio.reset()
     this.abandon()
     this.seek(0)
   }
@@ -625,13 +687,19 @@ export class Booth {
   /** Has the most urgent song listened to: what plays next comes first, whatever the order they arrived in. */
   private async listen(): Promise<void> {
     if (this.busy) return
-    const songs = this.songs.value
-    const pending = (s: Tune) => this.hearing.value.get(s.id)?.state === 'queued'
-    const from = Math.max(
-      0,
-      songs.findIndex((s) => s.id === this.now.value.id),
+    const songs = this.songs.peek()
+    const near = this.settled.peek() + REACH
+    const here = new Set(
+      this.library
+        .sources()
+        .filter((s) => s.here)
+        .map((s) => s.id),
     )
-    const next = songs.slice(from).find(pending) ?? songs.find(pending)
+    // Far away, only what costs nothing to bring: a file of this device, or a song heard on another day.
+    const cheap = (s: Tune) => this.heardIn.has(s.id) || s.offers.some((o) => o.available && here.has(o.source))
+    const due = songs.map((s, i) => this.hearing.peek().get(s.id)?.state === 'queued' && (i < near || cheap(s)))
+    const lead = songs.findIndex((s) => s.id === this.now.peek().id)
+    const next = songs.find((_, i) => due[i] && i >= lead) ?? songs.find((_, i) => due[i])
     if (!next) return this.restEar()
     const { id } = next
     const busy = (this.busy = { job: ++this.job, id, stop: new AbortController(), since: performance.now() })

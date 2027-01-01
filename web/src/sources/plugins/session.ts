@@ -9,6 +9,7 @@ export interface Limits {
   launch: number
   connect: number
   search: number
+  similar: number
   scan: number
   /** Of silence, for all of them: a long download that keeps telling how far it is may go on for [longest]. */
   getPlayable: number
@@ -21,6 +22,7 @@ export const LIMITS: Limits = {
   launch: 10_000,
   connect: 15_000,
   search: 8_000,
+  similar: 15_000,
   scan: 30_000,
   getPlayable: 20_000,
   longest: 600_000,
@@ -189,7 +191,7 @@ export class Session {
         this.settle(m.call)?.resolve(m.value)
         break
       case 'failure':
-        this.settle(m.call)?.reject(new SourceError(m.code, m.detail, { retryAfterMs: m.retryAfterMs }))
+        this.settle(m.call)?.reject(new SourceError(m.code, m.detail, { retryAfterMs: m.retryAfterMs, words: m.words }))
         break
     }
   }

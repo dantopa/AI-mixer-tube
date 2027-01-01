@@ -2,10 +2,12 @@ import { signal } from '@preact/signals'
 
 /** The panel that is open over the app, if any. */
 export type Open =
-  | { kind: 'add' }
+  /** [text]: something to look for right away. */
+  | { kind: 'add'; text?: string }
   | { kind: 'touch' }
   | { kind: 'save' }
-  | { kind: 'sources' }
+  /** [plugin]: address of one that asks to be added. */
+  | { kind: 'sources'; plugin?: string }
   | { kind: 'song'; id: string }
   | { kind: 'joint'; from: string; to: string }
 

@@ -321,6 +321,8 @@ describe('permissions', () => {
     here: false,
     connects: true,
     searches: true,
+    links: false,
+    similar: false,
     picks: true,
     scans: false,
     mixes: true,

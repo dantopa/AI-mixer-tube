@@ -1,8 +1,9 @@
 import type { SourceErrorCode } from '../errors.ts'
+import { tidy } from './tidy.ts'
 
 /** What the app and the worker inside the cage say to each other. The app never trusts what it hears: see `readMessage`. */
 
-export type Method = 'connect' | 'search' | 'scan' | 'getPlayable'
+export type Method = 'connect' | 'search' | 'similar' | 'scan' | 'getPlayable'
 
 export type ToPlugin =
   /** Before any code of the plugin: try to reach this address, which the cage forbids. */
@@ -18,10 +19,10 @@ export type FromPlugin =
   /** Its code failed to start. */
   | { type: 'refused'; detail: string }
   | { type: 'answer'; call: number; value: unknown }
-  | { type: 'failure'; call: number; code: SourceErrorCode; detail: string; retryAfterMs?: number }
+  | { type: 'failure'; call: number; code: SourceErrorCode; detail: string; words?: string; retryAfterMs?: number }
   | { type: 'progress'; call: number; received: number; total?: number }
 
-export const METHODS: readonly Method[] = ['connect', 'search', 'scan', 'getPlayable']
+export const METHODS: readonly Method[] = ['connect', 'search', 'similar', 'scan', 'getPlayable']
 const CODES: readonly SourceErrorCode[] = [
   'unauthorised',
   'unavailable',
@@ -55,6 +56,7 @@ export function readMessage(data: unknown): FromPlugin | null {
         call: m.call,
         code,
         detail: brief(m.detail),
+        ...(typeof m.words === 'string' && tidy(m.words) && { words: tidy(m.words).slice(0, 200) }),
         ...(amount(m.retryAfterMs) && { retryAfterMs: Math.min(m.retryAfterMs, 3_600_000) }),
       }
     }

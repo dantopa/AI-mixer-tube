@@ -5,6 +5,7 @@ import { SAMPLE_RATE } from '../core/audio.ts'
 import { Icon } from './bits/Icon.tsx'
 import face from './brand/face.svg'
 import { inksOf } from './inks.ts'
+import { pastOf } from './past.ts'
 import { clock, plainTitle, spoken } from './words.ts'
 
 /** Always under the thumb: the whole set as a ribbon, play, and "hook the next one now". */
@@ -69,7 +70,10 @@ export function Dock({ booth }: { booth: Booth }) {
   )
 }
 
-/** The set from end to end: a stripe per song in its ink, the seams where they mix. The fish swims along it. */
+/**
+ * The set from end to end: a stripe per song in its ink, the seams where they mix. The fish swims along it. What the list
+ * keeps out of sight is not here either: with hours behind, the song that plays would be a hair.
+ */
 function Ribbon({ booth }: { booth: Booth }) {
   const plan = booth.plan.value
   const slider = useRef<HTMLInputElement>(null)
@@ -80,15 +84,22 @@ function Ribbon({ booth }: { booth: Booth }) {
   void booth.now.value.second
   if (!plan || plan.length === 0) return <div class="ribbon empty" />
   const length = plan.length
-  const at = Math.min(length, held.value ?? booth.heard())
-  const share = at / length
-  const x = (f: number) => ((f / length) * 1000).toFixed(2)
+  const shown = new Set(songs.slice(pastOf(booth)).map((s) => s.id))
+  const first = Math.max(
+    0,
+    plan.songs.findIndex((id) => shown.has(id)),
+  )
+  const from = plan.spans[first].enters
+  const at = Math.min(length, Math.max(from, held.value ?? booth.heard()))
+  const share = (at - from) / (length - from)
+  const x = (f: number) => (((f - from) / (length - from)) * 1000).toFixed(2)
   const song = songs.find((s) => s.id === plan.songs[plan.spans.findLastIndex((p) => p.enters <= at)])
 
   return (
     <div class="ribbon" style={{ '--at': share }}>
       <svg viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true">
-        {plan.spans.map((s, i) => {
+        {plan.spans.slice(first).map((s, k) => {
+          const i = first + k
           const n = plan.spans[i + 1]
           const end = n ? `${x(n.alone)},0 ${x(n.enters)},20` : `1000,0 1000,20`
           return (
@@ -104,7 +115,7 @@ function Ribbon({ booth }: { booth: Booth }) {
       <input
         ref={slider}
         type="range"
-        min={0}
+        min={Math.round(from / SAMPLE_RATE)}
         max={Math.round(length / SAMPLE_RATE)}
         step={1}
         value={Math.round(at / SAMPLE_RATE)}

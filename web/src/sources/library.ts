@@ -1,3 +1,4 @@
+import { isLink } from '../app/library.ts'
 import type { DeckAudio, DeckRequest, Doubt, Finding, Library, Offer, PluginOffer, Scope, Source, Tune } from '../app/library.ts'
 import type { Catalogue } from './catalogue/catalogue.ts'
 import type { Covers } from './catalogue/covers.ts'
@@ -5,6 +6,7 @@ import type { Recording } from './catalogue/model.ts'
 import type { Scanner } from './catalogue/scanner.ts'
 import type { ConnectionStatus, Handover, SourceConnector, SourceId, SourceTrack } from './contract.ts'
 import { asSourceError, isAbort, racing, withTimeout } from './errors.ts'
+import { plain } from './mapping/names.ts'
 import type { Enricher } from './metadata/enricher.ts'
 import type { InstalledPlugin } from './plugins/index.ts'
 import type { Registry } from './registry.ts'
@@ -16,6 +18,8 @@ import { errorWords, EXPIRED, failedAt, NOT_SAVED, OF_YOURS, refusedWords } from
 
 /** How long one source may keep a search waiting. The others are already on the screen. */
 const SEARCH_MS = 10_000
+/** Nobody is looking at the screen for these. */
+const SIMILAR_MS = 20_000
 const FOUND_HERE = 30
 
 /** What this layer can do beyond what the interface asks of it so far. */
@@ -104,24 +108,31 @@ export class SourceLibrary implements Library, LibraryExtras {
   }
 
   async search(text: string, signal: AbortSignal, onFinding: (f: Finding) => void): Promise<void> {
-    const { catalogue, registry } = this.p
+    const { catalogue } = this.p
     signal.throwIfAborted()
     // Order of discovery: what is on the screen never moves under the finger that is about to touch it.
     const found = new Set(catalogue.find(text, FOUND_HERE).map((r) => r.id))
     const failed: Finding['failed'] = []
-    const asked = registry
-      .list()
-      .filter(({ connector: c }) => c.capabilities.search && c.search && registry.isOn(c.id) && c.status().state === 'ready')
-    const waiting = new Set(asked.map(({ connector }) => connector.name))
-    const report = () => onFinding({ tunes: [...found].flatMap((id) => this.tune(id) ?? []), waiting: [...waiting], failed: [...failed] })
+    let list: string | undefined
+    const link = isLink(text)
+    const asked = this.awake().filter((c) => c.capabilities.search && c.search && (!link || c.capabilities.links))
+    const waiting = new Set(asked.map((c) => c.name))
+    const report = () =>
+      onFinding({
+        tunes: [...found].flatMap((id) => this.tune(id) ?? []),
+        ...(list && { list }),
+        waiting: [...waiting],
+        failed: [...failed],
+      })
     report()
     await Promise.all(
-      asked.map(async ({ connector }) => {
+      asked.map(async (connector) => {
         const limit = withTimeout(SEARCH_MS, signal)
         try {
           const page = await racing(connector.search!({ text }, limit), limit)
           if (signal.aborted) return
           for (const track of page.tracks) found.add(catalogue.add(connector.id, track, { fleeting: true }).recordingId)
+          if (link) list ??= page.list?.name
         } catch (e) {
           if (signal.aborted) return
           const error = asSourceError(e, connector.id)
@@ -134,6 +145,41 @@ export class SourceLibrary implements Library, LibraryExtras {
       }),
     )
     signal.throwIfAborted()
+  }
+
+  async similar(tune: string, except: string[], signal: AbortSignal): Promise<Tune[]> {
+    const { catalogue } = this.p
+    const r = catalogue.recording(tune)
+    if (!r) return []
+    const own = new Map(catalogue.linksOf(r.id).map((l) => [l.sourceId, l.track.id]))
+    // Whoever has the song knows it best; the others go by its name.
+    const asked = this.awake()
+      .filter((c) => c.capabilities.similar && c.similar)
+      .sort((a, b) => Number(own.has(b.id)) - Number(own.has(a.id)))
+    const songOf = (id: string) => plain(catalogue.recording(id)?.title ?? '')
+    const known = new Set([tune, ...except].map(songOf))
+    let failure: Error | undefined
+    for (const connector of asked) {
+      const limit = withTimeout(SIMILAR_MS, signal)
+      try {
+        const id = own.get(connector.id)
+        const seed = { ...(id && { id }), title: r.title, artists: catalogue.names(r), durationSec: r.durationSec }
+        const { tracks } = await racing(connector.similar!(seed, limit), limit)
+        const found = new Map<string, string>()
+        for (const track of tracks) {
+          const { recordingId } = catalogue.add(connector.id, track, { fleeting: true })
+          const song = songOf(recordingId)
+          if (!known.has(song) && !found.has(song)) found.set(song, recordingId)
+        }
+        this.revision++
+        if (found.size > 0) return [...found.values()].flatMap((x) => this.tune(x) ?? [])
+      } catch (e) {
+        signal.throwIfAborted()
+        failure = this.inWords(connector, e)
+      }
+    }
+    if (failure) throw failure
+    return []
   }
 
   choose(tune: string, scope: Scope, source: string | null): void {
@@ -193,6 +239,8 @@ export class SourceLibrary implements Library, LibraryExtras {
         // A permission that ran out is renewed with the same tap, even where nothing had to be connected at first.
         connects: connects || status.state === 'expired',
         searches: can.search,
+        links: can.search && can.links === true,
+        similar: can.similar === true,
         picks: can.pick,
         scans: can.libraryScan,
         mixes: mix,
@@ -327,6 +375,12 @@ export class SourceLibrary implements Library, LibraryExtras {
   }
 
   // ---------------------------------------------------------------------------------------------------------------------
+
+  /** The sources that can be asked for something right now, in the person's order. */
+  private awake(): SourceConnector[] {
+    const { registry } = this.p
+    return registry.list().flatMap(({ connector: c }) => (registry.isOn(c.id) && c.status().state === 'ready' ? [c] : []))
+  }
 
   private connector(id: SourceId): SourceConnector {
     const found = this.p.registry.get(id)

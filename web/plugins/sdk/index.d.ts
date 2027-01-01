@@ -13,8 +13,10 @@
 export interface Plugin {
   /** Optional. Tells whether the settings work: called when the person connects the source. */
   connect?(context: Context): Promise<{ account?: string } | undefined>
-  /** Needs `"search": true` in the manifest. */
+  /** Needs `"search": true` in the manifest. With `"links": true`, the text may be an address the person pasted. */
   search?(query: Query, context: Context): Promise<SearchPage>
+  /** Songs to play after that one, the closest first. Needs `"similar": true`. */
+  similar?(seed: Seed, context: Context): Promise<SearchPage>
   /** Everything there is, page by page. Needs `"libraryScan": true`. [cursor] is the `next` of the page before. */
   scan?(cursor: string | undefined, context: Context): Promise<ScanPage>
   /** The audio of a song, given its id. */
@@ -32,8 +34,12 @@ export interface Context {
   readonly signal: AbortSignal
   /** Call it while downloading something long: it shows how far it is and buys time. */
   progress(received: number, total?: number): void
-  /** An error the app understands. Throw it: `throw fail('unauthorised', 'wrong password')`. [detail] is for the log. */
-  fail(code: ErrorCode, detail: string, more?: { retryAfterMs?: number }): Error
+  /**
+   * An error the app understands. Throw it: `throw fail('unauthorised', 'wrong password')`. [detail] is for the log. The app
+   * has its own words for each code; give [words] when you can say something more useful, such as what to do about it. They
+   * go after your name ("Mi NAS: está apagado, prendelo"), so no capital and no period.
+   */
+  fail(code: ErrorCode, detail: string, more?: { words?: string; retryAfterMs?: number }): Error
 }
 
 export type ErrorCode =
@@ -62,6 +68,17 @@ export interface SearchPage {
   tracks: Track[]
   /** Give it when there is more. */
   next?: string
+  /** For a link to an album or to somebody's list: what it is called. The songs go in its order. */
+  list?: { name: string }
+}
+
+/** The song others have to go with: one of yours, or anybody's. */
+export interface Seed {
+  /** Only when it is one of yours. */
+  id?: string
+  title: string
+  artists: string[]
+  durationSec?: number
 }
 
 export interface ScanPage {
@@ -113,14 +130,16 @@ export interface Manifest {
   id: string
   name: string
   version: string
-  /** Version of this contract. */
-  apiVersion: '1.0'
+  /** Version of this contract. The older one will do for a plugin without `links` and `similar`. */
+  apiVersion: '1.0' | '1.1'
   /** One line about what it gives. */
   blurb?: string
   /** Your code, from where the manifest is: `plugin.js`. */
   code: string
   capabilities: {
     search?: boolean
+    links?: boolean
+    similar?: boolean
     libraryScan?: boolean
     /** Ask for it only if your source's terms allow mixing. The person decides. */
     canMix?: boolean

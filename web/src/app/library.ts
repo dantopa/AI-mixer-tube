@@ -61,6 +61,10 @@ export interface Source {
   /** Has to be connected (a tap, maybe a window of theirs) before it gives anything. */
   connects: boolean
   searches: boolean
+  /** Takes links too, in the search box: a song, an album, a list. */
+  links: boolean
+  /** Knows songs that go with another one. */
+  similar: boolean
   picks: boolean
   scans: boolean
   mixes: boolean
@@ -70,8 +74,13 @@ export interface Source {
   plugin: boolean
 }
 
+/** Somebody pasted an address, and not the name of a song. */
+export const isLink = (text: string): boolean => /https?:\/\/\S/i.test(text)
+
 export interface Finding {
   tunes: Tune[]
+  /** What was found is one thing with a name, in its own order: an album, somebody's list. */
+  list?: string
   /** Names of the sources that have not answered yet. */
   waiting: string[]
   /** Sources that could not answer, and why. */
@@ -125,8 +134,16 @@ export interface Library {
   addFiles(files: File[]): Promise<{ tunes: Tune[]; refused: { name: string; why: string }[] }>
   /** The source's own chooser. Call it from a tap. */
   pick(source: string): Promise<Tune[]>
-  /** Asks every source at once; [onFinding] is called with everything found so far each time one answers. */
+  /**
+   * Asks every source at once; [onFinding] is called with everything found so far each time one answers. A link is only
+   * shown to the sources that open links.
+   */
   search(text: string, signal: AbortSignal, onFinding: (f: Finding) => void): Promise<void>
+  /**
+   * Songs to play after [tune], the closest first, from the first source that knows of any. None of [except] is among
+   * them, nor another version of one. Empty when nobody knows; throws, in the person's words, when nobody could answer.
+   */
+  similar(tune: string, except: string[], signal: AbortSignal): Promise<Tune[]>
   /** Everything known, for a search box that is still empty: newest first. */
   recent(limit: number): Tune[]
 

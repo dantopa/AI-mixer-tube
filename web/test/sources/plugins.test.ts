@@ -236,7 +236,7 @@ function pretend(
   return { open, heard, lives }
 }
 
-const LIMITS: Limits = { launch: 10_000, connect: 250, search: 250, scan: 250, getPlayable: 250, longest: 1200, idle: 10_000 }
+const LIMITS: Limits = { launch: 10_000, connect: 250, search: 250, similar: 250, scan: 250, getPlayable: 250, longest: 1200, idle: 10_000 }
 const CODE = 'export default {}'
 let installed: InstalledPlugin
 
@@ -399,6 +399,43 @@ describe('a plugin as a source', () => {
     }
   })
 
+  it('says in its own words what is wrong, unless it is the browser that keeps it from its server', async () => {
+    const { open } = pretend((m, say) =>
+      say({ type: 'failure', call: m.call, code: 'offline', detail: 'x', words: 'está\napagado: <b>prendelo</b>' }),
+    )
+    const c = launchPlugin({ ...installed, hosts: ['http://127.0.0.1:8765'] }, open, LIMITS)
+    const permission = (state: string) =>
+      vi.stubGlobal('navigator', {
+        permissions: {
+          query: async ({ name }: { name: string }) => {
+            if (name === 'local-network-access') throw new TypeError('no such permission')
+            return { state: name === 'loopback-network' ? state : 'prompt' }
+          },
+        },
+      })
+    permission('prompt')
+    await expect(search(c)).rejects.toMatchObject({ code: 'offline', words: 'está apagado: <b>prendelo</b>' })
+    expect(await c.connect()).toEqual({ state: 'ready' })
+    permission('denied')
+    await expect(search(c)).rejects.toMatchObject({ code: 'offline', words: expect.stringContaining('permiso') })
+    vi.unstubAllGlobals()
+  })
+
+  it('knows what goes with a song, when it says so and it is true', async () => {
+    const { open, heard } = pretend((m, say) =>
+      say({ type: 'answer', call: m.call, value: { tracks: [{ id: '1', title: 'Tonta' }], list: { name: 7 } } }),
+    )
+    const can = (similar: boolean) => ({
+      ...installed,
+      manifest: { ...installed.manifest, capabilities: { ...installed.manifest.capabilities, similar } },
+    })
+    expect(launchPlugin(can(false), open, LIMITS).similar).toBeUndefined()
+    const c = launchPlugin(can(true), open, LIMITS)
+    const seed = { id: 'x', title: 'Fuiste', artists: ['Gilda'] }
+    expect(await c.similar!(seed)).toEqual({ tracks: [{ id: '1', title: 'Tonta', artists: [], playable: true }] })
+    expect(heard.at(-1)).toMatchObject({ type: 'call', method: 'similar', args: [seed] })
+  })
+
   it('can be told to forget a question, and that is not its fault', async () => {
     const { open, heard, lives } = pretend((m, say) => m.call > 1 && say({ type: 'answer', call: m.call, value: { tracks: [] } }))
     const c = launchPlugin(installed, open, LIMITS)
@@ -509,7 +546,7 @@ describe('installing one', () => {
       name: 'Mi NAS',
       hosts: ['https://api.ejemplo.com'],
       wantsToMix: true,
-      can: ['Buscar temas', 'Traer tu biblioteca entera'],
+      can: ['buscar temas', 'traer tu biblioteca entera'],
     })
     expect(offer.settings[0]).toEqual({ key: 'server', label: 'Servidor', secret: false, required: true })
     code = 'export default { malo: true }'

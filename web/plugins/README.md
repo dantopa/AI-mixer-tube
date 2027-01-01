@@ -42,12 +42,15 @@ Todo lo que se puede devolver está en [`sdk/index.d.ts`](sdk/index.d.ts). Tu ed
 | -------------------- | ---------------------------------------------------------------- | --------------------------------------- |
 | `connect` (opcional) | Probar que los datos sirven, cuando la persona conecta la fuente | 15 s                                    |
 | `search`             | Buscar. Va con `"search": true`                                  | 8 s                                     |
+| `similar`            | Temas que van bien después de otro. Va con `"similar": true`     | 15 s                                    |
 | `scan`               | Traer todo, por páginas. Va con `"libraryScan": true`            | 30 s por página                         |
 | `getPlayable`        | El audio de un tema: una dirección, o los bytes                  | 20 s sin novedades, 10 minutos en total |
 
 - **Pasale `signal` a cada `fetch`.** Avisa cuando ya nadie espera la respuesta, y un rato antes de que se acabe el tiempo.
 - **Si bajás algo largo, llamá a `progress(recibido, total)`.** Muestra cuánto va y te da más tiempo.
-- **Los errores tienen nombre:** `throw fail('unauthorised', 'clave incorrecta')`. Un `fetch` que falla ya se entiende como "sin conexión".
+- **Los errores tienen nombre:** `throw fail('unauthorised', 'clave incorrecta')`. Un `fetch` que falla ya se entiende como "sin conexión". Si podés decirle algo más útil a la persona, va en `words`: `fail('offline', 'nadie contesta', { words: 'está apagado: prendelo' })`.
+- **Links:** con `"links": true`, lo que llega a `search` puede ser una dirección que pegó la persona. Si es un disco o una lista, devolvé también `list: { name }` y la app ofrece sumarla entera. Un link nunca se le muestra a una fuente que no abre links.
+- **Parecidos:** `similar` recibe un tema, tuyo (con `id`) o de otra fuente (solo nombre y artistas). De ahí sale la radio que sigue sola cuando se acaban los temas.
 - **No guardes nada en memoria que no puedas rehacer.** Si nadie le pide nada durante un minuto, el plugin se apaga, y arranca de nuevo con el próximo pedido.
 
 ## Con quién puede hablar
@@ -64,9 +67,15 @@ El código corre encerrado, en un Worker, sin origen propio: no ve la página, n
 
 ## Probarlo y publicarlo
 
+Un plugin también puede ser la puerta a un programa que corre en el mismo aparato: [`youtube/`](youtube) es eso. El navegador le pide permiso a la persona antes de dejar que la app le hable; se la puede traer directo a la pantalla de sumarlo con un link que termine en `#sumar=` y la dirección del `plugin.json`.
+
 Para probar alcanza con cualquier servidor local que mande CORS, por ejemplo `npx http-server --cors`, y la dirección `http://localhost:8080/plugin.json`. Todo lo que falla sale en la consola del navegador, con el nombre del plugin y el motivo. En Chrome hay que prender el nivel «Detallado».
 
 Para publicarlo, subí los dos archivos a un sitio con https que deje leerlos desde afuera. GitHub Pages sirve.
+
+## Las versiones del contrato
+
+`"apiVersion": "1.0"` sigue andando. Los links, los parecidos y `list` son de la `"1.1"`.
 
 ## El ejemplo
 

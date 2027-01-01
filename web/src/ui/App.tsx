@@ -63,9 +63,9 @@ function Panels({ booth, tape, listener }: { booth: Booth; tape: Tape; listener:
   const what = sheet.value
   switch (what?.kind) {
     case 'add':
-      return <AddSheet booth={booth} listener={listener} />
+      return <AddSheet key={what.text} booth={booth} listener={listener} text={what.text} />
     case 'sources':
-      return <SourcesSheet booth={booth} />
+      return <SourcesSheet key={what.plugin} booth={booth} plugin={what.plugin} />
     case 'touch':
       return <TouchSheet booth={booth} />
     case 'save':

@@ -1,0 +1,10 @@
+{
+  "id": "youtube-music",
+  "name": "YouTube Music",
+  "version": "1.0.0",
+  "apiVersion": "1.1",
+  "blurb": "Todo YouTube Music, traído por el pescador que corre en este aparato.",
+  "code": "plugin.js",
+  "capabilities": { "search": true, "links": true, "similar": true, "canMix": true, "mixWith": "any", "keep": "forever" },
+  "hosts": ["http://127.0.0.1:8765", "https://i.ytimg.com", "https://lh3.googleusercontent.com"]
+}

@@ -28,6 +28,7 @@ Son las recomendaciones del diseño. Cualquiera se puede cambiar.
 | Huella de audio     | Apagada, con el lugar hecho                                                     | Desde 2027, AcoustID pide una clave de cada usuario                                                             |
 | Safari y Firefox    | Copian tus archivos adentro de la app                                           | No dejan recordar un archivo entre visitas. Chrome y Edge sí                                                    |
 | Plugins que mezclan | Sí, si lo permitís al instalar                                                  | Los derechos corren por cuenta de quien lo instala                                                              |
+| YouTube Music       | Afuera de la página. Lo trae un programa que cada uno corre en su aparato       | Va contra sus términos, así que queda en manos de quien lo usa. Además, a un servidor no le da audio            |
 
 ## 3. Cómo está hecho
 
@@ -70,6 +71,8 @@ Completo y comentado en [`contract.ts`](../src/sources/contract.ts). Los cambios
 | `holds`                                                           | "Este lo puedo dar ya, aunque no haya conexión"                                                                 |
 | Estados `expired` y `needs-setup`, errores `timeout` y `broken`   | "Tocá para renovar" y "falta una clave" no son "desconectado"                                                   |
 | `search`, `scan` y `pick` opcionales, búsqueda por páginas        | Lo que una fuente no tiene, no existe                                                                           |
+| `links` y `list` (1.1)                                            | Pegar el link de una lista y sumarla entera. Un link no se le muestra a una fuente que no abre links            |
+| `similar` (1.1)                                                   | Dado un tema, propio o de otra fuente, los que van bien después. De ahí sale la radio                           |
 
 ## 5. El mapeo
 
@@ -116,6 +119,8 @@ Los umbrales son propuestos: falta probarlos con tu biblioteca.
 **Cumbia espacial.** Cuatro temas de Capitán Ulkoma con licencia CC BY 4.0, para probar la app sin tener música a mano. La lista es un archivo, [`public/sampler/songs.json`](../public/sampler/songs.json): quien publica la app decide qué lleva. Se bajan de Internet Archive.
 
 **Tus servidores.** Cualquiera puede escribir un plugin: la guía está en [`plugins/README.md`](../plugins/README.md), con un ejemplo para Navidrome y compañía. Corre encerrado en un Worker adentro de un iframe, y solo puede hablar con las direcciones que aprobaste. Un iframe solo no alcanza: medido, se escapa por WebRTC y navegando.
+
+**YouTube Music.** No es una fuente de la app: es un plugin que se instala aparte, [el pescador](../plugins/youtube/README.md). La app solo sabe que hay algo en este aparato que busca, abre links y conoce parecidos.
 
 ## 8. Criterios de aceptación
 

@@ -18,7 +18,8 @@ const LONGEST_COVER = 400_000
 
 export function readSearchPage(value: unknown, hosts: readonly string[]): SearchPage {
   const page = fields(value, 'a page of songs')
-  return { tracks: readTracks(page.tracks, hosts), ...cursor(page.next) }
+  const name = typeof page.list === 'object' && page.list !== null ? words((page.list as Record<string, unknown>).name) : undefined
+  return { tracks: readTracks(page.tracks, hosts), ...cursor(page.next), ...(name && { list: { name } }) }
 }
 
 export function readScanPage(value: unknown, hosts: readonly string[]): ScanPage {

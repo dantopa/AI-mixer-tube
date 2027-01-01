@@ -1,7 +1,7 @@
 import { signal, useSignal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Booth } from '../../app/booth.ts'
-import type { Finding, Source, Tune } from '../../app/library.ts'
+import { isLink, type Finding, type Source, type Tune } from '../../app/library.ts'
 import type { Listener } from '../../app/listener.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { Picture } from '../bits/Picture.tsx'
@@ -11,9 +11,9 @@ import { clock, plainTitle } from '../words.ts'
 import { useLibrary } from './useLibrary.ts'
 
 /** Where songs come into the set: this device, a search in every source at once, or a source's own chooser. */
-export function AddSheet({ booth, listener }: { booth: Booth; listener: Listener }) {
+export function AddSheet({ booth, listener, text: given = '' }: { booth: Booth; listener: Listener; text?: string }) {
   const library = useLibrary(booth.library)
-  const text = useSignal('')
+  const text = useSignal(given)
   const finding = useSignal<Finding | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const query = text.value.trim()
@@ -43,24 +43,32 @@ export function AddSheet({ booth, listener }: { booth: Booth; listener: Listener
   // One that nobody has set up yet would only be a dead end here; the list of sources tells its story.
   const choosers = sources.filter((s) => s.picks && s.state !== 'needs-setup').sort((a, b) => Number(b.here) - Number(a.here))
   const searchable = sources.some((s) => s.searches && s.state === 'ready')
+  const opensLinks = sources.some((s) => s.links && s.state === 'ready')
   const f = finding.value
-  const tunes = f ? f.tunes : library.recent(40)
+  const mixable = (t: Tune) => t.offers.some((o) => o.mixable)
+  // What can only be listened to goes last, whoever answered first.
+  const tunes = f ? [...f.tunes.filter(mixable), ...f.tunes.filter((t) => !mixable(t))] : library.recent(40)
+  // With a source that has everything, looking for a song is what people come here for.
+  const searchFirst = hasEverything(sources)
+  const ways = (
+    <div class="ways">
+      {choosers.map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          class={s.here && !searchFirst ? 'big' : 'big ghost'}
+          disabled={taking.value !== null}
+          onClick={() => void choose(booth, s)}
+        >
+          {s.here && <Icon name="folder" />} {taking.value === s.id ? 'Un segundo' : s.here ? 'De este aparato' : s.name}
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <Sheet title="Sumar temas" onClose={close} wide>
-      <div class="ways">
-        {choosers.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            class={s.here ? 'big' : 'big ghost'}
-            disabled={taking.value !== null}
-            onClick={() => void choose(booth, s)}
-          >
-            {s.here && <Icon name="folder" />} {taking.value === s.id ? 'Un segundo' : s.here ? 'De este aparato' : s.name}
-          </button>
-        ))}
-      </div>
+      {!searchFirst && ways}
       <label class="search">
         <Icon name="search" />
         <input
@@ -68,14 +76,16 @@ export function AddSheet({ booth, listener }: { booth: Booth; listener: Listener
           type="search"
           enterkeyhint="search"
           autocomplete="off"
-          placeholder={searchable ? 'Buscá un tema o un artista' : 'Buscá entre lo que ya sumaste'}
+          placeholder={opensLinks ? 'Tema, artista o link' : searchable ? 'Buscá un tema o un artista' : 'Buscá entre lo que ya sumaste'}
           aria-label="Buscar"
           value={text.value}
           onInput={(e) => (text.value = e.currentTarget.value)}
         />
       </label>
+      {searchFirst && !query && ways}
       <section class="found" aria-label={f ? 'Resultados' : 'Lo último que sumaste'}>
         {!f && tunes.length > 0 && <h2>Lo último que sumaste</h2>}
+        {f?.list && <Whole name={f.list} tunes={f.tunes} booth={booth} />}
         <ul>
           {tunes.map((t) => (
             <Found key={t.id} tune={t} booth={booth} listener={listener} />
@@ -83,7 +93,15 @@ export function AddSheet({ booth, listener }: { booth: Booth; listener: Listener
         </ul>
         {f && (
           <p class="lead" role="status">
-            {f.waiting.length > 0 ? `Buscando en ${list(f.waiting)}` : f.tunes.length === 0 ? 'No apareció nada con ese nombre.' : ''}
+            {f.waiting.length > 0
+              ? `Buscando en ${list(f.waiting)}`
+              : f.tunes.length > 0 || f.failed.length > 0
+                ? ''
+                : !isLink(query)
+                  ? 'No apareció nada con ese nombre.'
+                  : opensLinks
+                    ? 'En ese link no hay temas.'
+                    : 'Ninguna de tus fuentes abre links.'}
           </p>
         )}
         {f?.failed.map((x) => (
@@ -98,6 +116,29 @@ export function AddSheet({ booth, listener }: { booth: Booth; listener: Listener
         </button>
       </div>
     </Sheet>
+  )
+}
+
+/** An album or a list, all at once. */
+function Whole({ name, tunes, booth }: { name: string; tunes: Tune[]; booth: Booth }) {
+  const inSet = new Set(booth.songs.value.map((s) => s.id))
+  const fresh = tunes.filter((t) => !inSet.has(t.id) && t.offers.some((o) => o.mixable))
+  return (
+    <header class="whole">
+      <h2>{name}</h2>
+      <button
+        type="button"
+        class="big"
+        disabled={fresh.length === 0}
+        onClick={() => {
+          booth.add(fresh)
+          booth.library.keep(fresh.map((t) => t.id))
+          close()
+        }}
+      >
+        <Icon name="plus" /> {fresh.length === 0 ? 'Ya están todos' : fresh.length === 1 ? 'Sumar el tema' : `Sumar los ${fresh.length}`}
+      </button>
+    </header>
   )
 }
 
@@ -149,6 +190,10 @@ function Found({ tune, booth, listener }: { tune: Tune; booth: Booth; listener: 
     </li>
   )
 }
+
+/** Some source can be searched, and its songs can be mixed: that is the shortest way to any music. */
+export const hasEverything = (sources: Source[]): boolean =>
+  sources.some((s) => !s.here && s.enabled && s.searches && s.mixes && s.state === 'ready')
 
 /** Opens a source's own chooser and puts what the person picks in the set. */
 export async function choose(booth: Booth, s: Source): Promise<void> {

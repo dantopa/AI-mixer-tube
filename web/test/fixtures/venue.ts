@@ -32,8 +32,8 @@ export class Venue {
     this.shelf = shelf
   }
 
-  static async open({ earTakes = 1, latency = 0.03 } = {}): Promise<Venue> {
-    world.reset(earTakes, latency)
+  static async open({ earTakes = 1, latency = 0.03, handheld = false } = {}): Promise<Venue> {
+    world.reset(earTakes, latency, handheld)
     const { Booth } = await import('../../src/app/booth.ts')
     const shelf = new Shelf()
     const venue = new Venue(new Booth(shelf as unknown as Library), shelf)
@@ -50,6 +50,27 @@ export class Venue {
     const tune: Tune = { id, title: id, artist: '', offers: [{ source: 'shelf', name: 'El estante', available: true, mixable: true }] }
     this.shelf.tunes.set(id, tune)
     return tune
+  }
+
+  /** Another source that can be searched, asked for songs like one, or whatever it says in [can]. */
+  place(id: string, can: Partial<Source> = {}): void {
+    const plain = {
+      blurb: '',
+      state: 'ready',
+      enabled: true,
+      here: false,
+      connects: false,
+      picks: false,
+      scans: false,
+      plugin: false,
+    } as const
+    this.shelf.places.push({ id, name: id, ...plain, searches: false, links: false, similar: false, mixes: true, ...can })
+    this.shelf.changed()
+  }
+
+  /** What would be there if the page were opened again. */
+  written(drawer: string, key: string): unknown {
+    return world.drawers.get(`${drawer}/${key}`)
   }
 
   /** Whether the ear's thread exists: it is what takes the most memory. */
@@ -141,6 +162,10 @@ export class Shelf {
   readonly asked: string[] = []
   /** Seconds it takes to bring a file. */
   takes = 0.05
+  /** Songs that go with another, the closest first. It may throw. */
+  radio: (id: string) => string[] = () => []
+  /** Songs the radio has been asked about. */
+  readonly tuned: string[] = []
   private readonly listeners = new Set<() => void>()
 
   record(audio: string, spec: SongSpec, heard: 'well' | 'no-beat' = 'well'): void {
@@ -156,7 +181,14 @@ export class Shelf {
     this.listeners.add(f)
     return () => this.listeners.delete(f)
   }
+  changed() {
+    for (const f of this.listeners) f()
+  }
   tune = (id: string) => this.tunes.get(id)
+  async similar(id: string, except: string[]): Promise<Tune[]> {
+    this.tuned.push(id)
+    return this.radio(id).flatMap((x) => (except.includes(x) ? [] : (this.tunes.get(x) ?? [])))
+  }
   heard() {}
   keep() {}
   connect: (source: string) => Promise<void> = async () => {}
@@ -238,7 +270,7 @@ const world = {
     vi.useRealTimers()
   },
 
-  reset(earTakes: number, latency: number) {
+  reset(earTakes: number, latency: number, handheld: boolean) {
     this.close()
     vi.resetModules()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] })
@@ -250,7 +282,7 @@ const world = {
       currentTime: 0,
       document: this.document,
       addEventListener: listen,
-      matchMedia: () => ({ matches: false }),
+      matchMedia: () => ({ matches: handheld }),
       indexedDB: { open: () => answered(database) },
       Worker: Thread,
       AudioContext: SoundCard,

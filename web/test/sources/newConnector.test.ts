@@ -69,7 +69,7 @@ describe('a source nobody had heard of', () => {
     const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|tsx)$/.test(f))
     // The connectors themselves, the code every source shares about files, and the one list of which sources there are.
     const allowed = /^sources\/(connectors\/|index\.ts$)/
-    const names = /(['"`])(local|drive|audius|sampler|spotify|tidal|subsonic|navidrome)\1/i
+    const names = /(['"`])(local|drive|audius|sampler|spotify|tidal|subsonic|navidrome|youtube|youtube[ -]music)\1/i
     // Comments may give examples; code may not.
     const code = (f: string) => readFileSync(join(src, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '')
     const guilty = files.filter((f) => !allowed.test(f) && names.test(code(f)))

@@ -6,6 +6,7 @@ import { Tape } from './app/tape.ts'
 import { openLibrary } from './sources/index.ts'
 import { App } from './ui/App.tsx'
 import './ui/app.css'
+import { attendErrands } from './ui/errands.ts'
 
 /** A function, and not awaits at the top of the module: Safari before 27 runs whatever imports it without waiting for them. */
 async function start(): Promise<void> {
@@ -17,6 +18,7 @@ async function start(): Promise<void> {
   // Whatever index.html may have said there, it did start.
   app.replaceChildren()
   render(<App booth={booth} tape={new Tape(booth)} listener={new Listener(booth)} />, app)
+  attendErrands()
 }
 
 // If it cannot, index.html says so.

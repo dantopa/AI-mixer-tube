@@ -6,8 +6,11 @@
  * no tokens, no source-specific errors, no "if it is Audius" anywhere outside the Audius connector.
  */
 
-/** Version of this contract. A connector written for another major version is refused. */
-export const CONTRACT_VERSION = '1.0'
+/**
+ * Version of this contract. A connector written for another major version is refused.
+ * 1.1: a source may open links, know songs like another one, and say that what it found is a list.
+ */
+export const CONTRACT_VERSION = '1.1'
 
 export type SourceId = string
 
@@ -16,6 +19,10 @@ export interface Capabilities {
   search: boolean
   /** `scan` exists: the source can list everything the user has in it, page by page. */
   libraryScan: boolean
+  /** `search` also takes an address of the source (a song, an album, somebody's list) and answers with what is there. */
+  links?: boolean
+  /** `similar` exists: given a song, its own or anybody's, it knows others that go with it. */
+  similar?: boolean
   /** `pick` exists: the user chooses songs in a dialog of the source itself (Google's file chooser, the system's). */
   pick: boolean
   /**
@@ -88,6 +95,17 @@ export interface SourceTrack {
 export interface SearchPage {
   tracks: SourceTrack[]
   next?: string
+  /** They are one thing, in this order: an album, somebody's list. Only when a link was asked for. */
+  list?: { name: string }
+}
+
+/** The song others have to go with. */
+export interface Seed {
+  /** Given when the song is the source's own. */
+  id?: string
+  title: string
+  artists: string[]
+  durationSec?: number
 }
 
 export interface ScanPage {
@@ -139,6 +157,8 @@ export interface SourceConnector {
   disconnect(): Promise<void>
   search?(query: TrackQuery, signal?: AbortSignal): Promise<SearchPage>
   scan?(cursor?: string, signal?: AbortSignal): Promise<ScanPage>
+  /** Songs to play after that one, the closest first. */
+  similar?(seed: Seed, signal?: AbortSignal): Promise<SearchPage>
   pick?(signal?: AbortSignal): Promise<Handover>
   /** Takes files dropped on the page, or chosen in the system's dialog. */
   take?(files: File[]): Promise<Handover>

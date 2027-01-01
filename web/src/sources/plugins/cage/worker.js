@@ -7,7 +7,7 @@
 
 onmessage = ({ ports: [port] }) => {
   /** @type {import('../wire.ts').Method[]} */
-  const METHODS = ['connect', 'search', 'scan', 'getPlayable']
+  const METHODS = ['connect', 'search', 'similar', 'scan', 'getPlayable']
   /** @type {Code[]} */
   const CODES = ['unauthorised', 'unavailable', 'rate-limited', 'offline', 'unsupported-format', 'timeout', 'broken']
   /** Milliseconds between two notices of how far a download is. */
@@ -104,10 +104,10 @@ onmessage = ({ ports: [port] }) => {
     return { value: { kind: 'blob', mimeType: value.mimeType || value.blob.type, bytes }, transfer: [bytes] }
   }
 
-  /** @returns {Promise<{ code: Code, detail: string, retryAfterMs?: number }>} */
+  /** @returns {Promise<{ code: Code, detail: string, words?: string, retryAfterMs?: number }>} */
   async function explained(/** @type {any} */ e) {
     const detail = messageOf(e)
-    if (CODES.includes(e?.code)) return { code: e.code, detail, retryAfterMs: e.retryAfterMs }
+    if (CODES.includes(e?.code)) return { code: e.code, detail, words: e.words, retryAfterMs: e.retryAfterMs }
     if (e?.name === 'TimeoutError') return { code: 'timeout', detail }
     // fetch() says the same for a dead network, a server without CORS and an address the policy stopped.
     if (e instanceof TypeError && /fetch|network|load failed/i.test(detail)) {

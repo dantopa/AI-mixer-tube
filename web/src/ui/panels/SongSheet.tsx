@@ -1,3 +1,4 @@
+import { useSignal } from '@preact/signals'
 import { worthRetrying, type Booth } from '../../app/booth.ts'
 import type { Library, Scope, Tune } from '../../app/library.ts'
 import { Icon } from '../bits/Icon.tsx'
@@ -13,6 +14,19 @@ export function SongSheet({ booth, id }: { booth: Booth; id: string }) {
   const a = booth.analysisOf(id)
   const h = booth.hearing.value.get(id)
   const loose = booth.canMove(id)
+  const looking = useSignal(false)
+  const more = async () => {
+    looking.value = true
+    try {
+      const n = await booth.radio.more(id)
+      booth.notice.value =
+        n === 0 ? 'No encontré parecidos' : `Sumé ${n} ${n === 1 ? 'parecido' : 'parecidos'} a ${plainTitle(song!.title)}`
+      if (n > 0) close()
+    } catch (e) {
+      booth.notice.value = e instanceof Error ? e.message : 'No encontré parecidos'
+    }
+    looking.value = false
+  }
   const act = (f: () => void) => () => {
     f()
     close()
@@ -55,6 +69,11 @@ export function SongSheet({ booth, id }: { booth: Booth; id: string }) {
         <button type="button" disabled={!booth.plan.value?.songs.includes(id)} onClick={act(() => booth.jumpTo(id))}>
           <Icon name="jump" /> Saltar a este tema
         </button>
+        {booth.radio.able.value && (
+          <button type="button" disabled={looking.value} onClick={() => void more()}>
+            <Icon name="radio" /> {looking.value ? 'Buscando parecidos' : 'Sumar parecidos'}
+          </button>
+        )}
         {h?.state === 'failed' && worthRetrying(h.why) && (
           <button type="button" onClick={act(() => booth.retry(id))}>
             <Icon name="again" /> Probar de nuevo

@@ -1,5 +1,6 @@
 import frameCode from './cage/frame.js?raw'
 import workerCode from './cage/worker.js?raw'
+import { MAY_ASK } from './home.ts'
 import { isAtHome } from './hosts.ts'
 import type { FromPlugin, ToPlugin } from './wire.ts'
 
@@ -28,7 +29,7 @@ export const openCage: OpenLine = (hosts, onMessage) => {
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-scripts')
   // Reaching the person's own network needs their permission; without this the frame may not even ask.
-  if (hosts.some(isAtHome)) frame.setAttribute('allow', 'local-network-access *')
+  if (hosts.some(isAtHome)) frame.setAttribute('allow', MAY_ASK)
   frame.hidden = true
   frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}"><script nonce="${nonce}">${frameCode}</script>`
 

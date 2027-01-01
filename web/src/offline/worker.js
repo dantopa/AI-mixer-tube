@@ -38,7 +38,8 @@ self.addEventListener('fetch', (event) => {
   const home = new URL(self.registration.scope)
   if (request.method !== 'GET' || url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return
   if (request.mode === 'navigate') {
-    if (url.pathname === home.pathname || url.pathname === `${home.pathname}index.html`) event.respondWith(front(request))
+    if (url.pathname === home.pathname || url.pathname === `${home.pathname}index.html`)
+      event.respondWith(handed(url).then((done) => done ?? front(request)))
     return
   }
   if (url.pathname.startsWith(`${home.pathname}assets/`) || FILES.includes(`.${url.pathname.slice(home.pathname.length - 1)}`))
@@ -49,6 +50,24 @@ self.addEventListener('fetch', (event) => {
 async function front(request) {
   const page = (await caches.match('./', { cacheName: SHELL, ignoreVary: true })) ?? (await fetch(request))
   return page.type === 'opaqueredirect' || page.redirected ? page : isolated(page)
+}
+
+/**
+ * Something shared with the app from another one. A phone calls the window of the app to the front and loads the address in
+ * it, which would stop the music. Instead, the page that is there hears about it, and the browser is told that there is
+ * nothing to load ("204"), so it leaves everything as it was. Null when nobody takes it: then it is loaded after all.
+ */
+async function handed(url) {
+  if (!/Android/.test(self.navigator.userAgent) || !['title', 'text', 'url'].some((name) => url.searchParams.has(name))) return null
+  const ask = (page) =>
+    new Promise((answer) => {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = ({ data }) => answer(data === true)
+      setTimeout(answer, 700, false)
+      page.postMessage({ errand: url.href }, [port2])
+    })
+  const taken = await Promise.all((await self.clients.matchAll({ type: 'window' })).map(ask))
+  return taken.includes(true) ? new Response(null, { status: 204 }) : null
 }
 
 /** The threads of an isolated page have to be isolated too, or the browser does not start them. */

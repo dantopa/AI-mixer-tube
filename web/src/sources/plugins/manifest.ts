@@ -23,6 +23,8 @@ export interface PluginManifest {
 
 export interface PluginCapabilities {
   search: boolean
+  links: boolean
+  similar: boolean
   libraryScan: boolean
   /** It asks; the person grants it, or not, when installing. */
   canMix: boolean
@@ -61,6 +63,8 @@ export function readManifest(data: unknown): PluginManifest {
   }
   const capabilities: PluginCapabilities = {
     search: flag('search'),
+    links: flag('links'),
+    similar: flag('similar'),
     libraryScan: flag('libraryScan'),
     canMix: flag('canMix'),
     mixWith: oneOf(can.mixWith ?? 'any', ['any', 'same-source'], 'capabilities.mixWith'),
