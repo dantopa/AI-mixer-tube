@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 
 /** Built files that only some people need: they are kept the first time they are used, not up front. */
-const LATER = [/latin-ext/, /tape\.worker/, /connect\.html$/, /^plugins\//]
+const LATER = [/latin-ext/, /tape\.worker/, /(connect|sumar)\.html$/, /^plugins\//]
 
 /**
  * Writes the service worker (`src/offline/worker.js`) with the names of everything this build is made of, so that the app

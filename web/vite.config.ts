@@ -46,7 +46,7 @@ export default defineConfig({
   build: {
     target: 'es2024',
     assetsInlineLimit: (file) => MODEL_INSIDE && file.endsWith('.onnx'),
-    rolldownOptions: { input: ['index.html', 'connect.html'] },
+    rolldownOptions: { input: ['index.html', 'connect.html', 'sumar.html'] },
   },
   plugins: [outsideIsolation('/connect.html'), examplePlugin('plugins/subsonic'), offline()],
   worker: { format: 'es' },

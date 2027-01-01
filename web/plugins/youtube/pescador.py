@@ -363,6 +363,8 @@ class Downloads:
 
     WATCH = 'https://www.youtube.com/watch?v={}'
     # Opus as it is, which is what sounds best and every browser opens; then AAC; then whatever has sound.
+    # Seconds to leave YouTube alone when it asks for it, and twice as many every time in a row.
+    BREAK = 60
     FORMAT = 'ba[acodec=opus][protocol^=http]/ba[ext=m4a][protocol^=http]/ba[protocol^=http]/ba/18/w'
     TYPES = {'.webm': 'audio/webm', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.opus': 'audio/ogg'}
     KEPT = 300 * MB
@@ -374,12 +376,16 @@ class Downloads:
         self.songs = {f.stem: Song(f) for f in folder.iterdir() if f.suffix in self.TYPES}
         self.hands = ThreadPoolExecutor(2)
         self.mine = threading.local()
+        self.quiet_until, self.breaks, self.resting = 0, 0, None
 
     def song(self, video):
         """The song's state; asking for it is what sets it off. One that was lost is tried again."""
         with self.lock:
             song = self.songs.get(video)
             if song and not song.trouble and (not song.file or song.file.exists()):
+                return song
+            # Insisting is the way to be kept out for longer.
+            if song and song.trouble and time.time() < self.quiet_until:
                 return song
             song = self.songs[video] = Song()
         self.hands.submit(self.bring, video, song)
@@ -391,13 +397,21 @@ class Downloads:
     def bring(self, video, song):
         since = time.monotonic()
         try:
+            if time.time() < self.quiet_until:
+                raise Trouble('rate-limited', 'taking a break', self.resting)
             song.file = self.fetch(self.WATCH.format(video), song)
+            self.breaks = 0
             self.tidy(song.file)
             size = f'{song.file.stat().st_size / MB:.1f}'.replace('.', ',')
             self.tell(f'trajo «{song.title or video}», {size} MB en {time.monotonic() - since:.0f} s')
         except Exception as e:
             song.trouble = explain(e)
-            self.tell(f'no pudo con «{song.title or video}»: {song.trouble.detail}')
+            if song.trouble.code == 'rate-limited' and time.time() >= self.quiet_until:
+                self.quiet_until = time.time() + self.BREAK * 2 ** min(self.breaks, 4)
+                self.breaks += 1
+                self.resting = song.trouble.words
+            # What comes after is advice for whoever uses yt-dlp by hand.
+            self.tell(f'no pudo con «{song.title or video}»: {song.trouble.detail.split(". Use ")[0]}')
         song.over.set()
         if song.trouble and song.trouble.code == 'broken':
             self.on_broken()
@@ -669,7 +683,8 @@ def start(home, port, app):
     say('  Para cortarlo, Ctrl y C.')
     say()
     if not added.exists() or added.read_text() != plugin_version:
-        if app and show(f'{app}#sumar={quote(plugin, safe="")}'):
+        # That page brings the app up to date first: the copy the browser keeps may not know about these links.
+        if app and show(f'{app.rstrip("/")}/sumar.html#sumar={quote(plugin, safe="")}'):
             say('  Te abrí Bagracho para que lo sumes. Si no se abrió, pegá esto en «Sumar una fuente tuya»:')
         else:
             say('  Falta que Bagracho lo conozca. Pegá esto en «Sumar una fuente tuya»:')

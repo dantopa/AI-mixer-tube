@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#06060d" />
+    <title>Bagracho DJ</title>
+    <style>
+      html {
+        background: #06060d;
+      }
+      p {
+        max-width: 30em;
+        margin: 20vh auto;
+        padding: 0 24px;
+        font:
+          18px/1.5 system-ui,
+          sans-serif;
+        color: #fcf4ea;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Un segundo, que pongo la app al día.</p>
+    <!--
+      Where a program that wants to be one of the app's sources sends the person: to "./#sumar=...", but in the app of today.
+      The copy this browser keeps may be older than such links, and it would open without a word about them.
+    -->
+    <script>
+      ;(async () => {
+        try {
+          const kept = await navigator.serviceWorker.getRegistration()
+          await kept?.unregister()
+        } catch {
+          // This browser keeps nothing: what it loads is always today's.
+        }
+        location.replace(`./${location.hash}`)
+      })()
+    </script>
+  </body>
+</html>

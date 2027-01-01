@@ -218,6 +218,25 @@ class Bringing(unittest.TestCase):
         time.sleep(0.05)
         self.assertEqual(len(broken), 2)
 
+    def test_when_youtube_asks_for_a_break_it_gets_one(self):
+        tries = []
+
+        def refuse(address, song):
+            tries.append(address)
+            raise RuntimeError('ERROR: Sign in to confirm you’re not a bot. Use --cookies')
+
+        d = self.downloads(refuse)
+        for video in ('abc123', 'abc123', 'def456', 'abc123'):
+            song = d.song(video)
+            self.assertTrue(song.over.wait(5))
+            self.assertEqual((song.trouble.code, song.trouble.words[:7]), ('rate-limited', 'YouTube'))
+        self.assertEqual(len(tries), 1)
+        # Once it is over, one more try, and a longer break.
+        d.quiet_until = 0
+        d.song('def456').over.wait(5)
+        self.assertEqual(len(tries), 2)
+        self.assertGreater(d.quiet_until - time.time(), 110)
+
     def test_old_ones_leave_when_there_is_no_room(self):
         d = self.downloads(None)
         d.KEPT = 25

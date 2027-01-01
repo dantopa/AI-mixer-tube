@@ -137,6 +137,8 @@ function Coming({ booth }: { booth: Booth }) {
         'Un segundo, que lo estoy trayendo'
       ) : songs.length > 1 && songs.some((s) => ['queued', 'opening', 'listening'].includes(booth.hearing.value.get(s.id)?.state ?? '')) ? (
         'El bagre está escuchando los demás para ver cómo engancharlos'
+      ) : songs.every((s) => booth.hearing.value.get(s.id)?.state === 'failed') ? (
+        'Tocá el tema en la lista para probar de nuevo, o sumá otro'
       ) : booth.radio.on.value && booth.radio.able.value ? (
         booth.playing.value ? (
           'Buscando otro parecido para seguir'

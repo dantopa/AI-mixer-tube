@@ -130,6 +130,35 @@ describe('on any host', () => {
     }
   }, 60_000)
 
+  it('takes whoever comes to add a source to the app of today, whatever copy the browser keeps', async () => {
+    const before = mkdtempSync(join(tmpdir(), 'bagracho-v0-'))
+    cpSync('dist', before, { recursive: true })
+    // One from before those links existed.
+    writeFileSync(
+      join(before, 'index.html'),
+      `<!doctype html><title>La de antes</title><script>navigator.serviceWorker.register('./sw.js')</script>`,
+    )
+    writeFileSync(join(before, 'sw.js'), readFileSync('dist/sw.js', 'utf8').replace(/VERSION = "[^"]+"/, 'VERSION = "the one before"'))
+    let folder = before
+    const theirs = await host(() => folder)
+    try {
+      const context = await app.browser.newContext()
+      const page = await context.newPage()
+      await page.goto(theirs.url)
+      await kept(page)
+      folder = 'dist'
+      const link = '#sumar=http%3A%2F%2F127.0.0.1%3A1%2Fclave%2Fplugin.json'
+      await page.goto(`${theirs.url}${link}`)
+      expect(await page.title()).toBe('La de antes')
+      await page.goto(`${theirs.url}sumar.html${link}`)
+      await page.getByRole('heading', { name: 'Una fuente nueva' }).waitFor()
+      expect(page.url()).toBe(theirs.url)
+      await context.close()
+    } finally {
+      theirs.close()
+    }
+  })
+
   it('opens after an update, even if the browser still holds the page of the old one', async () => {
     const [one, two] = [mkdtempSync(join(tmpdir(), 'bagracho-v1-')), mkdtempSync(join(tmpdir(), 'bagracho-v2-'))]
     for (const folder of [one, two]) cpSync('dist', folder, { recursive: true })

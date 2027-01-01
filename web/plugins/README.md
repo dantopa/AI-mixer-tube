@@ -67,7 +67,7 @@ El código corre encerrado, en un Worker, sin origen propio: no ve la página, n
 
 ## Probarlo y publicarlo
 
-Un plugin también puede ser la puerta a un programa que corre en el mismo aparato: [`youtube/`](youtube) es eso. El navegador le pide permiso a la persona antes de dejar que la app le hable; se la puede traer directo a la pantalla de sumarlo con un link que termine en `#sumar=` y la dirección del `plugin.json`.
+Un plugin también puede ser la puerta a un programa que corre en el mismo aparato: [`youtube/`](youtube) es eso. El navegador le pide permiso a la persona antes de dejar que la app le hable; se la puede traer directo a la pantalla de sumarlo con el link `sumar.html#sumar=` y la dirección del `plugin.json`.
 
 Para probar alcanza con cualquier servidor local que mande CORS, por ejemplo `npx http-server --cors`, y la dirección `http://localhost:8080/plugin.json`. Todo lo que falla sale en la consola del navegador, con el nombre del plugin y el motivo. En Chrome hay que prender el nivel «Detallado».
 

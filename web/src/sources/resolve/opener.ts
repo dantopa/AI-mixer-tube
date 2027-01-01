@@ -15,6 +15,8 @@ interface Trouble {
   sourceId: SourceId
   why: string
   known?: Refusal
+  /** It was asked for the sound and could not give it: to listen to, neither. */
+  mute?: boolean
 }
 
 /** Longest a source may ask to wait before it is better to go on to the next one. */
@@ -91,7 +93,8 @@ export class Opener {
         troubles.push(this.troubleWith(link, e))
       }
     }
-    const listenable = resolve(this.question(r, 'listen')).candidates.length > 0
+    const mute = new Set(troubles.filter((t) => t.mute).map((t) => t.sourceId))
+    const listenable = resolve(this.question(r, 'listen')).candidates.some((c) => !mute.has(c.sourceId))
     if (changed && !troubles.some((t) => !t.known)) throw new CannotPlay(OTHER_BYTES, listenable)
     const reasons = this.named(troubles)
     throw new CannotPlay(reasons.length ? cannotMix(reasons, listenable) : NOBODY_HAS_IT, listenable)
@@ -214,8 +217,9 @@ export class Opener {
     } catch (e) {
       if (signal.aborted || e instanceof Refused) throw e
       const { code, retryAfterMs = 0 } = asSourceError(e)
-      const curable =
-        code === 'unauthorised' || code === 'offline' || code === 'broken' || (code === 'rate-limited' && retryAfterMs <= WORTH_WAITING_MS)
+      // One that asks for a break and does not say how long is not asked again at once.
+      const soon = retryAfterMs > 0 && retryAfterMs <= WORTH_WAITING_MS
+      const curable = code === 'unauthorised' || code === 'offline' || code === 'broken' || (code === 'rate-limited' && soon)
       if (!curable) throw e
       if (retryAfterMs) await racing(new Promise((r) => setTimeout(r, retryAfterMs)), signal)
       return f()
@@ -229,7 +233,7 @@ export class Opener {
     const error = asSourceError(e, link.sourceId)
     if (error.code === 'unavailable') this.catalogue.lost(link)
     console.warn(`[sources] ${link.sourceId}: ${error.code}: ${error.message}`)
-    return { sourceId: link.sourceId, why: errorWords(error) }
+    return { sourceId: link.sourceId, why: errorWords(error), mute: true }
   }
 
   /**

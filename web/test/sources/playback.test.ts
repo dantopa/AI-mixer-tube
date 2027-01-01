@@ -101,10 +101,8 @@ describe('playing a song that three sources have', () => {
     b.become({ state: 'expired' })
     c.fails(new TypeError('Failed to fetch'))
     const e = (await library.openForDeck(t.id, now()).catch((x: unknown) => x)) as CannotPlay
-    expect(e.message).toBe(
-      'No lo puedo mezclar. Drive: se le venció el permiso. Audius: no hay conexión. Archivos: no hay conexión. Pero escucharlo, se puede.',
-    )
-    expect(e.listenable).toBe(true)
+    expect(e.message).toBe('No lo puedo mezclar. Drive: se le venció el permiso. Audius: no hay conexión. Archivos: no hay conexión.')
+    expect(e.listenable).toBe(false)
   })
 
   it('tries once more with a new address before giving up on a source', async () => {

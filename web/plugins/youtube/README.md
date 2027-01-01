@@ -8,7 +8,7 @@ Trae temas de YouTube Music a Bagracho. Es un programita que corre en el mismo a
 
 ## En un teléfono Android
 
-1. Instalá [Termux](https://f-droid.org/packages/com.termux/) desde F-Droid. El de Google Play es otro y le faltan cosas.
+1. Instalá [Termux](https://f-droid.org/packages/com.termux/) desde F-Droid: abajo de todo de esa página, «Download APK». El de Google Play es otro y le faltan cosas.
 2. Abrilo, pegá esto y esperá un par de minutos (baja unos 60 MB):
 
    ```sh
@@ -17,7 +17,7 @@ Trae temas de YouTube Music a Bagracho. Es un programita que corre en el mismo a
 
 3. Se abre Bagracho con la fuente lista para sumar. Tocá «Ver qué pide», decile que sí al navegador y tocá «Sumarla».
 
-De ahí en más, para prenderlo alcanza con abrir Termux y escribir `bagre`. Si Android lo apaga solo, en los ajustes de batería de Termux poné «Sin restricciones».
+De ahí en más, para prenderlo alcanza con abrir Termux y escribir `bagre`. Si Android lo apaga solo, en los ajustes de batería de Termux poné «Sin restricciones». Y si en Termux aparece «signal 9», prendé en las opciones de desarrollador la que inhabilita las restricciones de procesos secundarios.
 
 En iPhone no se puede: Safari no deja que una página hable con un programa del teléfono.
 
