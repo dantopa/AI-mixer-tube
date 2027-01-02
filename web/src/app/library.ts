@@ -55,6 +55,8 @@ export interface Source {
   /** What is missing or what went wrong, in the person's words. */
   detail?: string
   account?: string
+  /** It is a program of this device and it is turned off: the address that starts it. To be opened with a tap. */
+  wake?: string
   enabled: boolean
   /** Its songs are on this very device. */
   here: boolean
@@ -84,7 +86,7 @@ export interface Finding {
   /** Names of the sources that have not answered yet. */
   waiting: string[]
   /** Sources that could not answer, and why. */
-  failed: { name: string; why: string }[]
+  failed: { source: string; name: string; why: string }[]
 }
 
 declare const sealed: unique symbol

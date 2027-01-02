@@ -6,6 +6,7 @@ import type { Listener } from '../../app/listener.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { Picture } from '../bits/Picture.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
+import { Wake } from '../bits/Wake.tsx'
 import { close, open } from '../sheets.ts'
 import { clock, plainTitle } from '../words.ts'
 import { useLibrary } from './useLibrary.ts'
@@ -15,6 +16,7 @@ export function AddSheet({ booth, listener, text: given = '' }: { booth: Booth; 
   const library = useLibrary(booth.library)
   const text = useSignal(given)
   const finding = useSignal<Finding | null>(null)
+  const again = useSignal(0)
   const input = useRef<HTMLInputElement>(null)
   const query = text.value.trim()
   useEffect(() => () => listener.stop(), [])
@@ -37,7 +39,7 @@ export function AddSheet({ booth, listener, text: given = '' }: { booth: Booth; 
       clearTimeout(wait)
       stop.abort()
     }
-  }, [query])
+  }, [query, again.value])
 
   const sources = library.sources().filter((s) => s.enabled)
   // One that nobody has set up yet would only be a dead end here; the list of sources tells its story.
@@ -104,11 +106,19 @@ export function AddSheet({ booth, listener, text: given = '' }: { booth: Booth; 
                     : 'Ninguna de tus fuentes abre links.'}
           </p>
         )}
-        {f?.failed.map((x) => (
-          <p key={x.name} class="lead">
-            {x.name}: {x.why}
-          </p>
-        ))}
+        {f?.failed.map((x) => {
+          const off = sources.find((s) => s.id === x.source && s.wake)
+          return off ? (
+            <p key={x.source} class="asleep">
+              <span>{x.name}: su programa está apagado</span>
+              <Wake booth={booth} source={off} onAwake={() => again.value++} />
+            </p>
+          ) : (
+            <p key={x.source} class="lead">
+              {x.name}: {x.why}
+            </p>
+          )
+        })}
       </section>
       <div class="actions">
         <button type="button" onClick={() => open({ kind: 'sources' })}>

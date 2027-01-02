@@ -53,6 +53,7 @@ export async function inspectPlugin(address: string): Promise<PluginOffer> {
       ...(can.search && can.links ? [WORDS.links] : []),
       ...(can.similar ? [WORDS.similar] : []),
       ...(can.libraryScan ? [WORDS.scan] : []),
+      ...(manifest.wake ? [WORDS.wake] : []),
     ],
     settings: manifest.settings.map(({ key, label, secret, required, placeholder }) => ({
       key,

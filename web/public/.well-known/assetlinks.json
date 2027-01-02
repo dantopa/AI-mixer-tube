@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.bagracho",
+      "sha256_cert_fingerprints": ["B9:33:E4:DA:3D:39:B7:A1:E3:0A:DA:72:46:80:F4:F3:E1:F2:5F:24:F3:6F:DB:34:08:EE:A7:BD:19:65:F8:00"]
+    }
+  }
+]

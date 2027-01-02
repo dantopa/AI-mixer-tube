@@ -137,7 +137,7 @@ export class SourceLibrary implements Library, LibraryExtras {
           if (signal.aborted) return
           const error = asSourceError(e, connector.id)
           console.warn(`[sources] searching ${connector.id}: ${error.code}: ${error.message}`)
-          failed.push({ name: connector.name, why: errorWords(error) })
+          failed.push({ source: connector.id, name: connector.name, why: errorWords(error) })
         }
         waiting.delete(connector.name)
         this.revision++
@@ -234,6 +234,7 @@ export class SourceLibrary implements Library, LibraryExtras {
         state: status.state,
         detail: detailOf(status),
         account: status.state === 'ready' ? status.account : undefined,
+        wake: connector.wake?.(),
         enabled: registry.isOn(id),
         here,
         // A permission that ran out is renewed with the same tap, even where nothing had to be connected at first.

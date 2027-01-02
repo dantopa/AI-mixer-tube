@@ -124,6 +124,26 @@ describe('the manifest', () => {
     ).toContain('«settings»')
     expect(() => readManifest('hola')).toThrow('no hay un plugin')
   })
+
+  it('may say how to start its program, if it is one of this device and that is all it opens', () => {
+    const hosts = ['http://127.0.0.1:8765']
+    const wake =
+      (link: unknown, more = {}) =>
+      () =>
+        readManifest({ ...written, hosts, wake: link, ...more }).wake
+    expect(wake('bagracho-pescador://prender')()).toBe('bagracho-pescador://prender')
+    for (const other of [
+      'https://malo.com',
+      'javascript:alert(1)',
+      'intent://x#Intent;scheme=http;end',
+      'android-app://com.banco',
+      'tel:911',
+      'un-bagre://x?y=1',
+      7,
+    ])
+      expect(wake(other), String(other)).toThrow('«wake»')
+    expect(wake('un-bagre://arriba', { hosts: ['https://musica.casa.ar'] })).toThrow('«wake»')
+  })
 })
 
 describe('what a plugin answers', () => {
@@ -236,7 +256,17 @@ function pretend(
   return { open, heard, lives }
 }
 
-const LIMITS: Limits = { launch: 10_000, connect: 250, search: 250, similar: 250, scan: 250, getPlayable: 250, longest: 1200, idle: 10_000 }
+const LIMITS: Limits = {
+  launch: 10_000,
+  connect: 250,
+  wake: 400,
+  search: 250,
+  similar: 250,
+  scan: 250,
+  getPlayable: 250,
+  longest: 1200,
+  idle: 10_000,
+}
 const CODE = 'export default {}'
 let installed: InstalledPlugin
 
@@ -419,6 +449,44 @@ describe('a plugin as a source', () => {
     permission('denied')
     await expect(search(c)).rejects.toMatchObject({ code: 'offline', words: expect.stringContaining('permiso') })
     vi.unstubAllGlobals()
+  })
+
+  it('says how to start its program while nobody answers there', async () => {
+    let on = false
+    const { open } = pretend(
+      (m, say) =>
+        say(
+          on
+            ? { type: 'answer', call: m.call, value: m.method === 'search' ? { tracks: [] } : undefined }
+            : { type: 'failure', call: m.call, code: 'offline', detail: 'x' },
+        ),
+      { loaded: { methods: ['connect', 'search', 'getPlayable'] } },
+    )
+    const link = 'un-bagre://arriba'
+    const c = launchPlugin(
+      { ...installed, hosts: ['http://127.0.0.1:8765'], manifest: { ...installed.manifest, wake: link } },
+      open,
+      LIMITS,
+    )
+    const told: (string | undefined)[] = []
+    c.onStatus!(() => told.push(c.wake!()))
+    expect(c.wake!()).toBeUndefined()
+    for (let i = 0; i < 2; i++) expect(await failing(search(c))).toBe('offline')
+    // It may wake up at any time: it goes on being asked.
+    expect([c.wake!(), c.status().state]).toEqual([link, 'ready'])
+    on = true
+    expect(await failing(search(c))).toBe('worked')
+    expect(told).toEqual([link, undefined])
+    // Just started, it takes a moment.
+    on = false
+    setTimeout(() => (on = true), 100)
+    expect(await c.connect()).toEqual({ state: 'ready' })
+    expect(c.wake!()).toBeUndefined()
+    on = false
+    expect(await c.connect()).toEqual({ state: 'ready' })
+    expect(c.wake!()).toBe(link)
+    // One that never said how to start it has nothing to show.
+    expect(launchPlugin(installed, open, LIMITS).wake).toBeUndefined()
   })
 
   it('knows what goes with a song, when it says so and it is true', async () => {

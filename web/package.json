@@ -11,7 +11,7 @@
     "typecheck": "tsc && tsc -p tsconfig.node.json && tsc -p plugins && tsc -p server",
     "test": "vitest run --project unit",
     "test:watch": "vitest --project unit",
-    "test:pescador": "python3 -m unittest discover -s plugins/youtube",
+    "test:pescador": "python3 -m unittest discover -s plugins/youtube && python3 -m unittest discover -s android/app/src/test/python",
     "e2e": "vitest run --project e2e",
     "format": "prettier --write ."
   },

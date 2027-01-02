@@ -141,16 +141,28 @@ describe('the fisherman', () => {
     ])
   })
 
-  it('says what to do when it is off, or when the browser said no', async () => {
+  it('offers to start his program when it is off, and goes on from where it was', async () => {
     const page = await add()
     const search = page.getByPlaceholder('Tema, artista o link')
+    await search.fill('gilda')
+    await button(page, 'Sumar Fuiste').click()
     const port = Number(new URL(pond.address).port)
     pond.process.kill()
     await new Promise((gone) => pond.process.once('exit', gone))
-    await search.fill('gilda')
-    await page.getByText('YouTube Music: el pescador está apagado: abrí la terminal y corré pescador.py').waitFor()
+    await search.fill('sombras')
+    // In the results, and behind them in the set.
+    const results = page.getByRole('region', { name: 'Resultados' })
+    await results.getByText('YouTube Music: su programa está apagado').waitFor()
+    expect(await page.getByText('su programa está apagado').count()).toBe(2)
+    const start = results.getByRole('link', { name: 'Prender' })
+    expect(await start.getAttribute('href')).toBe('un-bagre://arriba')
+    // Here nobody answers to that address: the program is started by hand, a moment after the tap.
+    await start.click()
     pond = await castOff(port)
-    await search.fill('gilda fuiste')
-    await button(page, 'Sumar Fuiste').waitFor()
+    await button(page, 'Sumar La ventanita').waitFor()
+    expect(await page.getByText('su programa está apagado').count()).toBe(0)
+    // The song he was bringing when he fell comes on its own.
+    await button(page, 'Cerrar').click()
+    await page.waitForFunction(() => window.booth.plan.value?.songs.length === 1, null, { timeout: 30_000 })
   })
 })

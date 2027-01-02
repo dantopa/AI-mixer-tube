@@ -4,7 +4,7 @@ El pescador: brings songs from YouTube Music to Bagracho, on the very device whe
 
 It is a small server that only this device can reach. The app asks it for songs through the plugin that goes with it
 (plugin.json and plugin.js, served from here); it finds them with ytmusicapi and brings them with yt-dlp. No account is
-used, and nothing goes through anybody else's computer.
+used, and nothing goes through anybody else's computer. On an Android phone it comes inside an app of its own (web/android).
 
     python3 pescador.py                 starts it
     python3 pescador.py prueba          tries every step, for when something does not work
@@ -14,14 +14,17 @@ Python 3.10 or later, on a phone (Termux) or on a computer. What it needs it ins
 """
 
 import argparse
+import contextlib
 import functools
 import hmac
+import importlib
 import importlib.metadata
 import json
 import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -76,27 +79,64 @@ def explain(e):
 # ---- what it uses -----------------------------------------------------------------------------------------------------
 
 
+RUNTIMES = {'deno': 'deno', 'node': 'node', 'bun': 'bun', 'quickjs': 'qjs'}
+
+
 def runtimes(lib):
     """Programs that can run YouTube's own JavaScript, which some formats take. yt-dlp does without, for now."""
     path = os.pathsep.join([str(lib / 'bin'), os.environ.get('PATH', '')])
-    found = {name: shutil.which(program, path=path) for name, program in [('deno', 'deno'), ('node', 'node'), ('bun', 'bun')]}
+    found = {name: shutil.which(program, path=path) for name, program in RUNTIMES.items()}
     return {name: {'path': where} for name, where in found.items() if where}
+
+
+def keep_what_is_digested():
+    """Before solving a puzzle the whole player of YouTube has to be digested, which takes a phone eight seconds. yt-dlp can
+    keep the result, and then it is less than one, but leaves it off because of the room it takes: [Downloads] sees to that."""
+    try:
+        from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP
+    except ImportError:
+        return  # It is somewhere else by now. It only takes longer.
+    EJSBaseJCP._ENABLE_PREPROCESSED_PLAYER_CACHE = True
 
 
 class Libraries:
     """yt-dlp and ytmusicapi, in a folder of their own. YouTube changes every few weeks and they follow, so they are
     renewed often: the new ones are put together apart, and take the place of the old ones once they are all there."""
 
+    PROJECTS = ('yt-dlp', 'ytmusicapi')
+    NAMES = ('yt_dlp', 'yt_dlp_ejs', 'yt_dlp_plugins', 'ytmusicapi')
+
     def __init__(self, home):
-        self.lib, self.next = home / 'lib', home / 'lib.next'
+        self.lib, self.next, self.last = home / 'lib', home / 'lib.next', home / 'lib.last'
 
     def settle(self):
-        """Puts the newest ones in place and makes them importable. Before anything of them is in use."""
-        if (self.next / 'whole').exists():
-            shutil.rmtree(self.lib, ignore_errors=True)
-            self.next.rename(self.lib)
+        """Puts the newest ones in place and makes them importable, while nothing of theirs is at work. What was already
+        loaded is forgotten, so that whoever asks for it again gets the new one. Ones that do not even load are left out."""
         if str(self.lib) not in sys.path:
             sys.path.insert(0, str(self.lib))
+        if not (self.next / 'whole').exists():
+            return
+        shutil.rmtree(self.last, ignore_errors=True)
+        if self.lib.exists():
+            self.lib.rename(self.last)
+        self.next.rename(self.lib)
+        self.forget()
+        try:
+            for name in ('yt_dlp', 'ytmusicapi'):
+                importlib.import_module(name)
+        except Exception as e:
+            shutil.rmtree(self.lib, ignore_errors=True)
+            if self.last.exists():
+                self.last.rename(self.lib)
+            self.forget()
+            raise Trouble('broken', f'the new ones do not load: {type(e).__name__}: {e}') from e
+        finally:
+            shutil.rmtree(self.last, ignore_errors=True)
+
+    def forget(self):
+        for name in [n for n in sys.modules if n.partition('.')[0] in self.NAMES]:
+            del sys.modules[name]
+        importlib.invalidate_caches()
 
     def there(self):
         return (self.lib / 'whole').exists()
@@ -105,14 +145,23 @@ class Libraries:
         """Seconds since they were brought."""
         return time.time() - (self.lib / 'whole').stat().st_mtime if self.there() else float('inf')
 
-    def version(self, folder=None):
-        found = importlib.metadata.distributions(name='yt-dlp', path=[str(folder or self.lib)])
+    def version(self, folder=None, project='yt-dlp'):
+        """Of the ones in use, or of the ones in a folder."""
+        found = importlib.metadata.distributions(name=project, path=[str(folder or self.lib)])
         return next((d.version for d in found), None)
 
     def bring(self):
-        """Brings the latest ones; tells whether yt-dlp is another than the one in use."""
+        """Brings the latest ones; tells whether they are others than the ones in use."""
         shutil.rmtree(self.next, ignore_errors=True)
-        self.pip('yt-dlp', 'ytmusicapi')
+        self.gather()
+        if not self.next.exists():
+            return False
+        (self.next / 'whole').touch()
+        return any(self.version(self.next, project) != self.version(project=project) for project in self.PROJECTS)
+
+    def gather(self):
+        """Puts the latest ones together in `next`."""
+        self.pip(*self.PROJECTS)
         [yt_dlp] = importlib.metadata.distributions(name='yt-dlp', path=[str(self.next)])
         # What solves YouTube's puzzles goes apart, and has to be the very version this yt-dlp was made for.
         solver = next((r.split(';')[0].strip() for r in yt_dlp.requires or [] if r.startswith('yt-dlp-ejs')), 'yt-dlp-ejs')
@@ -122,8 +171,6 @@ class Libraries:
                 self.pip('deno')
             except Trouble:
                 pass  # It does without.
-        (self.next / 'whole').touch()
-        return self.version(self.next) != self.version()
 
     def pip(self, *packages):
         command = [sys.executable, '-m', 'pip', 'install', '--target', str(self.next), '--upgrade', '--no-cache-dir']
@@ -195,11 +242,13 @@ class Music:
     MOST = 300
 
     def __init__(self, api=None):
-        self.api = api or self.line()
+        if api:
+            self.api = api
         self.hands, self.errands = ThreadPoolExecutor(12), ThreadPoolExecutor(4)
 
-    @staticmethod
-    def line():
+    @functools.cached_property
+    def api(self):
+        """The line to YouTube Music. Getting it ready takes a phone a second or two, so nobody waits for it in vain."""
         import requests
         from ytmusicapi import YTMusic
 
@@ -358,25 +407,34 @@ class Song:
             self.over.set()
 
 
+class NotASong(Trouble):
+    """What there is at that address is no song, whoever goes for it."""
+
+
 class Downloads:
     """Brings songs to a folder, two at a time, and keeps the latest ones: the app has its own copies."""
 
     WATCH = 'https://www.youtube.com/watch?v={}'
     # Opus as it is, which is what sounds best and every browser opens; then AAC; then whatever has sound.
-    # Seconds to leave YouTube alone when it asks for it, and twice as many every time in a row.
-    BREAK = 60
     FORMAT = 'ba[acodec=opus][protocol^=http]/ba[ext=m4a][protocol^=http]/ba[protocol^=http]/ba/18/w'
     TYPES = {'.webm': 'audio/webm', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.opus': 'audio/ogg'}
     KEPT = 300 * MB
+    HANDS = 2
+    # Seconds to leave YouTube alone when it asks for it, and twice as many every time in a row.
+    BREAK = 60
+    # When every way of bringing a song fails, each one for its own reason, the one to go by.
+    GRAVEST = ('offline', 'timeout', 'rate-limited', 'broken', 'unavailable')
 
-    def __init__(self, folder, lib, tell=lambda *_: None, on_broken=lambda: None):
+    def __init__(self, folder, lib, tell=lambda *_: None, on_broken=lambda: None, spare=()):
         self.folder, self.lib, self.tell, self.on_broken = folder, lib, tell, on_broken
         folder.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
         self.songs = {f.stem: Song(f) for f in folder.iterdir() if f.suffix in self.TYPES}
-        self.hands = ThreadPoolExecutor(2)
+        self.hands = ThreadPoolExecutor(self.HANDS)
         self.mine = threading.local()
         self.quiet_until, self.breaks, self.resting = 0, 0, None
+        # How to bring a song, from the lightest way to the heaviest. The one that works moves to the front.
+        self.ways = [('sin JavaScript', self.without_javascript), ('con JavaScript', self.with_javascript), *spare]
 
     def song(self, video):
         """The song's state; asking for it is what sets it off. One that was lost is tried again."""
@@ -391,51 +449,103 @@ class Downloads:
         self.hands.submit(self.bring, video, song)
         return song
 
-    def busy(self):
-        return any(not s.over.is_set() for s in list(self.songs.values()))
+    def coming(self):
+        """The ones on their way."""
+        return [s for s in list(self.songs.values()) if not s.over.is_set()]
+
+    def between_songs(self, do):
+        """Does something while no song is on its way; those that are asked for meanwhile wait for it."""
+        wrong = []
+
+        def act():
+            try:
+                do()
+            except Exception as e:
+                wrong.append(e)
+            self.mine = threading.local()
+
+        alone = threading.Barrier(self.HANDS, action=act)
+        for hand in [self.hands.submit(alone.wait) for _ in range(self.HANDS)]:
+            hand.result()
+        if wrong:
+            raise wrong[0]
 
     def bring(self, video, song):
         since = time.monotonic()
         try:
             if time.time() < self.quiet_until:
                 raise Trouble('rate-limited', 'taking a break', self.resting)
-            song.file = self.fetch(self.WATCH.format(video), song)
+            song.file, way = self.fetch(video, song)
             self.breaks = 0
             self.tidy(song.file)
             size = f'{song.file.stat().st_size / MB:.1f}'.replace('.', ',')
-            self.tell(f'trajo «{song.title or video}», {size} MB en {time.monotonic() - since:.0f} s')
+            self.tell(f'trajo «{song.title or video}», {size} MB en {time.monotonic() - since:.0f} s, {way}')
         except Exception as e:
             song.trouble = explain(e)
             if song.trouble.code == 'rate-limited' and time.time() >= self.quiet_until:
                 self.quiet_until = time.time() + self.BREAK * 2 ** min(self.breaks, 4)
                 self.breaks += 1
                 self.resting = song.trouble.words
-            # What comes after is advice for whoever uses yt-dlp by hand.
-            self.tell(f'no pudo con «{song.title or video}»: {song.trouble.detail.split(". Use ")[0]}')
+            self.tell(f'no pudo con «{song.title or video}»: {song.trouble.detail}')
         song.over.set()
         if song.trouble and song.trouble.code == 'broken':
             self.on_broken()
 
-    def fetch(self, address, song):
+    def fetch(self, video, song):
+        """Goes one way after another until one brings it, for what YouTube refuses to one it gives to another. The file, and
+        the name of the way."""
+        lost = []
+        for name, way in list(self.ways):
+            song.got, song.total = 0, None
+            try:
+                file = way(video, song)
+            except NotASong:
+                raise
+            except Exception as e:
+                trouble = explain(e)
+                # What comes after is advice for whoever uses yt-dlp by hand.
+                lost.append((name, Trouble(trouble.code, trouble.detail.split('. Use ')[0], trouble.words)))
+                if trouble.code == 'offline':
+                    break
+                continue
+            if file:
+                self.ways.sort(key=lambda w: w[0] != name)
+                return Path(file), name
+        gravest = min((t for _, t in lost), key=lambda t: self.GRAVEST.index(t.code))
+        raise Trouble(gravest.code, ' | '.join(f'{name}: {t.detail}' for name, t in lost), gravest.words)
+
+    def without_javascript(self, video, song):
+        """Only what YouTube gives with no puzzle to solve: the quickest, and the one that heats a phone the least."""
+        return self.by_yt_dlp(video, song, {})
+
+    def with_javascript(self, video, song):
+        """Everything yt-dlp knows. Without a program that runs JavaScript, it would be the same as the other."""
+        found = runtimes(self.lib)
+        return self.by_yt_dlp(video, song, found) if found else None
+
+    def by_yt_dlp(self, video, song, javascript):
         self.mine.song = song
-        info = self.downloader().extract_info(address, download=True)
+        info = self.downloader(javascript).extract_info(self.WATCH.format(video), download=True)
         song.title = info.get('title')
         files = info.get('requested_downloads') or []
         if not files or not os.path.exists(files[0].get('filepath', '')):
-            raise Trouble('unavailable', 'it is a live show, or too long', 'es un vivo, o es larguísimo')
-        return Path(files[0]['filepath'])
+            raise NotASong('unavailable', 'it is a live show, or too long', 'es un vivo, o es larguísimo')
+        return files[0]['filepath']
 
-    def downloader(self):
-        """One per thread: getting it ready takes longer than using it."""
-        if not hasattr(self.mine, 'downloader'):
+    def downloader(self, javascript):
+        """Two per thread, with JavaScript and without: getting one ready takes longer than using it."""
+        if not hasattr(self.mine, 'downloaders'):
+            self.mine.downloaders = {}
+            keep_what_is_digested()
+        if bool(javascript) not in self.mine.downloaders:
             from yt_dlp import YoutubeDL
 
-            self.mine.downloader = YoutubeDL(
+            self.mine.downloaders[bool(javascript)] = YoutubeDL(
                 {
                     'format': self.FORMAT,
                     'outtmpl': {'default': str(self.folder / '%(id)s.%(ext)s')},
                     'cachedir': str(self.lib.parent / 'cache'),
-                    'js_runtimes': runtimes(self.lib) or {'deno': {}},
+                    'js_runtimes': javascript,
                     'progress_hooks': [self.hook],
                     'logger': Quiet(),
                     'noplaylist': True,
@@ -443,13 +553,15 @@ class Downloads:
                     # Browsers open the files as they come: no need of ffmpeg.
                     'fixup': 'never',
                     'updatetime': False,
+                    # What another way left half done may not be the same file.
+                    'continuedl': False,
                     'max_filesize': 150 * MB,
                     'match_filter': lambda info, *, incomplete=False: 'it is live' if info.get('is_live') else None,
                     'socket_timeout': 15,
                     'retries': 3,
                 }
             )
-        return self.mine.downloader
+        return self.mine.downloaders[bool(javascript)]
 
     def hook(self, d):
         song = self.mine.song
@@ -457,13 +569,16 @@ class Downloads:
         song.total = d.get('total_bytes') or d.get('total_bytes_estimate') or song.total
 
     def tidy(self, latest):
-        """The ones asked for longest ago leave first."""
+        """The songs asked for longest ago leave first. Of what was digested of YouTube's player, only the latest is of use."""
         files = sorted((f for f in self.folder.iterdir() if f.is_file() and f != latest), key=lambda f: f.stat().st_mtime, reverse=True)
         held = latest.stat().st_size
         for f in files:
             held += f.stat().st_size
             if held > self.KEPT and time.time() - f.stat().st_mtime > 300:
                 f.unlink(missing_ok=True)
+        digested = sorted((self.lib.parent / 'cache').glob('challenge-solver/player*'), key=lambda f: f.stat().st_mtime)
+        for f in digested[:-2]:
+            f.unlink(missing_ok=True)
 
 
 class Quiet:
@@ -484,10 +599,25 @@ class Door(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, port, key, music, downloads, tell=lambda *_: None, on_hello=lambda plugin: None):
+    def __init__(self, port, key, music, downloads, tell=lambda *_: None, on_hello=lambda plugin: None, again='prendelo de nuevo', wake=None):
         self.key, self.music, self.downloads, self.tell, self.on_hello = key, music, downloads, tell, on_hello
+        # How to start it again, for when the app finds nobody here: in words and, if there is one, the address that does it.
+        self.again, self.wake = again, wake
+        self.heard = time.monotonic()
         super().__init__(('127.0.0.1', port), Answer)
         self.origin = f'http://127.0.0.1:{self.server_port}'
+
+    def serve_forever(self, poll_interval=DAY):
+        """Asleep until somebody knocks."""
+        super().serve_forever(poll_interval)
+
+    def shutdown(self):
+        def knock():
+            with contextlib.suppress(OSError):
+                socket.create_connection(self.server_address, 1).close()
+
+        threading.Timer(0.02, knock).start()
+        super().shutdown()
 
     @property
     def address(self):
@@ -515,6 +645,7 @@ class Answer(BaseHTTPRequestHandler):
         _, key, *rest = [unquote(p) for p in url.path.split('/')]
         if not hmac.compare_digest(key.encode(), self.server.key.encode()):
             return self.reply(403, b'')
+        self.server.heard = time.monotonic()
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         try:
             match rest:
@@ -550,8 +681,9 @@ class Answer(BaseHTTPRequestHandler):
     def plugin(self, name):
         text = (HERE / name).read_text('utf-8')
         text = text.replace('http://127.0.0.1:8765/la-llave', self.server.address).replace('http://127.0.0.1:8765', self.server.origin)
-        how = 'abrí Termux y escribí bagre' if ON_TERMUX else 'abrí la terminal y corré pescador.py'
-        self.reply(200, text.replace('prendelo de nuevo', how).encode(), 'application/json' if name.endswith('.json') else 'text/javascript')
+        if name == 'plugin.js':
+            return self.reply(200, text.replace('prendelo de nuevo', self.server.again).encode(), 'text/javascript')
+        self.json({**json.loads(text), **({'wake': self.server.wake} if self.server.wake else {})})
 
     def song(self, video):
         """Answers as soon as it is over, and if not, once a second: how far it is."""
@@ -621,40 +753,60 @@ def show(address):
     return run('termux-open-url', address) if ON_TERMUX else webbrowser.open(address)
 
 
-class Keeper:
-    """Keeps the libraries fresh while the music goes on."""
+class Fisherman:
+    """All of it put together. The program starts one from the terminal; the app for Android, one of its own."""
 
-    def __init__(self, libraries):
-        self.libraries, self.downloads = libraries, None
-        self.working = threading.Lock()
-        self.tried = 0
+    def __init__(self, home, tell, port=PORT, libraries=None, spare=(), **how_to_start_it):
+        self.home, self.tell = home, tell
+        self.libraries = libraries or Libraries(home)
+        self.downloads = Downloads(home / 'temas', self.libraries.lib, tell, self.repair, spare)
+        self.added = home / 'sumado'
+        self.door = Door(port, key_of(home), Music(), self.downloads, tell, self.added.write_text, **how_to_start_it)
+        self.renewing, self.tried = threading.Lock(), 0
+
+    @property
+    def plugin(self):
+        return f'{self.door.address}/plugin.json'
+
+    def to_be_added(self):
+        """Whether the app has yet to add the plugin. The one it has is the one of the day it was added: another version is
+        another plugin."""
+        version = json.loads((HERE / 'plugin.json').read_text('utf-8'))['version']
+        return not self.added.exists() or self.added.read_text() != version
+
+    def work(self):
+        """Attends to the app until [Door.shutdown]."""
+        # So that the first search and the first song do not wait for them.
+        self.door.music.errands.submit(lambda: self.door.music.api)
+        self.downloads.hands.submit(self.downloads.downloader, {})
+        self.routine()
+        self.door.serve_forever()
 
     def routine(self):
-        """Every few days, and for the next time it starts."""
+        """Every few days."""
         if self.libraries.age() > 3 * DAY:
             threading.Thread(target=self.renew, daemon=True).start()
 
     def repair(self):
         """Something stopped working: most of the time, a newer yt-dlp already knows about it."""
         if time.time() - self.tried > DAY / 4 and self.libraries.age() > DAY / 4:
-            threading.Thread(target=self.renew, args=(True,), daemon=True).start()
+            threading.Thread(target=self.renew, daemon=True).start()
 
-    def renew(self, at_once=False):
-        if not self.working.acquire(blocking=False):
+    def renew(self):
+        """Brings the latest libraries and puts them to work, between one song and the next."""
+        if not self.renewing.acquire(blocking=False):
             return
         try:
             self.tried = time.time()
-            note('buscando una versión más nueva de lo que uso')
-            if not self.libraries.bring() or not at_once:
-                return
-            note(f'hay una más nueva ({self.libraries.version(self.libraries.next)}): arranco de nuevo con esa')
-            while self.downloads and self.downloads.busy():
-                time.sleep(0.5)
-            os.execv(sys.executable, [sys.executable, *sys.argv])
+            self.tell('buscando una versión más nueva de lo que uso')
+            if self.libraries.bring():
+                self.downloads.between_songs(self.libraries.settle)
+                self.door.music = Music()
+                self.tell(f'ahora uso yt-dlp {self.libraries.version()}')
         except Exception as e:
-            note(f'no pude actualizarme: {explain(e).detail}')
+            self.tell(f'no pude actualizarme: {explain(e).detail}')
         finally:
-            self.working.release()
+            self.renewing.release()
 
 
 def start(home, port, app):
@@ -664,35 +816,26 @@ def start(home, port, app):
         say('Preparando el pescador. Es una vez sola y tarda un minuto.')
         libraries.bring()
         libraries.settle()
-    keeper = Keeper(libraries)
-    downloads = keeper.downloads = Downloads(home / 'temas', libraries.lib, note, keeper.repair)
-    # The version of the plugin the app has: if it is not this one, it has to be added again.
-    added = home / 'sumado'
-    plugin_version = json.loads((HERE / 'plugin.json').read_text('utf-8'))['version']
+    again = 'abrí Termux y escribí bagre' if ON_TERMUX else 'abrí la terminal y corré pescador.py'
     try:
-        door = Door(port, key_of(home), None, downloads, note, added.write_text)
+        fisherman = Fisherman(home, note, port, libraries, again=again)
     except OSError:
         sys.exit(f'El puerto {port} está ocupado. Lo más probable es que el pescador ya esté andando en otra ventana.')
-    door.music = Music()
-    # So that the first song does not wait for it.
-    downloads.hands.submit(downloads.downloader)
-    plugin = f'{door.address}/plugin.json'
     run('termux-wake-lock')
     say()
     say('  El pescador está andando. Dejalo abierto y volvé a Bagracho.')
     say('  Para cortarlo, Ctrl y C.')
     say()
-    if not added.exists() or added.read_text() != plugin_version:
+    if fisherman.to_be_added():
         # That page brings the app up to date first: the copy the browser keeps may not know about these links.
-        if app and show(f'{app.rstrip("/")}/sumar.html#sumar={quote(plugin, safe="")}'):
+        if app and show(f'{app.rstrip("/")}/sumar.html#sumar={quote(fisherman.plugin, safe="")}'):
             say('  Te abrí Bagracho para que lo sumes. Si no se abrió, pegá esto en «Sumar una fuente tuya»:')
         else:
             say('  Falta que Bagracho lo conozca. Pegá esto en «Sumar una fuente tuya»:')
-        say(f'  {plugin}')
+        say(f'  {fisherman.plugin}')
         say()
-    keeper.routine()
     try:
-        door.serve_forever()
+        fisherman.work()
     except KeyboardInterrupt:
         say('\n  Hasta la próxima.')
     finally:
@@ -706,47 +849,46 @@ def update(home):
     say('Buscando lo último…')
     changed = libraries.bring()
     # They are put in place by the next one that starts: there may be one running on the old ones.
-    say(f'{"Hay versión nueva" if changed else "Ya estaba al día"}: yt-dlp {libraries.version(libraries.next)}.')
+    say(f'{"Hay versión nueva" if changed else "Ya estaba al día"}: yt-dlp {libraries.version(libraries.next) or libraries.version()}.')
     if changed:
         say('Si el pescador está prendido, cortalo y prendelo de nuevo.')
 
 
-def check(home):
-    """Every step of bringing a song, one by one. What fails is the part worth telling."""
-    libraries = Libraries(home)
-    libraries.settle()
+def check(home, libraries, tell, spare=()):
+    """Every step of bringing a song, and every way of bringing it, one by one. What fails is the part worth telling. True if
+    a song can be brought."""
 
     def step(name, f):
         since = time.monotonic()
         try:
-            result = f()
-            say(f'  bien  {name}: {result} ({time.monotonic() - since:.1f} s)')
+            tell(f'bien  {name}: {f()} ({time.monotonic() - since:.1f} s)')
             return True
         except Exception as e:
-            say(f'  MAL   {name}: {explain(e).detail}')
+            tell(f'MAL   {name}: {explain(e).detail}')
             return False
 
-    found = []
-
     def search():
-        found.extend(Music().search('los palmeras olvidala')['tracks'])
+        found = Music().search('los palmeras olvidala')['tracks']
         if not found:
             raise Trouble('broken', 'no songs')
+        videos.append(found[0]['id'])
         return f'{len(found)} temas, el primero «{found[0]["title"]}»'
 
-    def bring():
-        downloads = Downloads(home / 'temas', libraries.lib)
-        song = Song()
-        file = downloads.fetch(downloads.WATCH.format(found[0]['id']), song)
-        size = file.stat().st_size
-        file.unlink()
-        return f'{size / MB:.1f} MB en {file.suffix[1:]}'
+    def bring(way):
+        file = way(videos[0], Song())
+        if not file:
+            return 'no hace falta acá'
+        size = os.path.getsize(file)
+        os.unlink(file)
+        return f'{size / MB:.1f} MB en {Path(file).suffix[1:]}'
 
-    say(f'Pescador {VERSION}, Python {sys.version.split()[0]}, yt-dlp {libraries.version() or "sin instalar"}')
-    say(f'JavaScript: {", ".join(runtimes(libraries.lib)) or "ninguno (anda igual, pero conviene instalar deno)"}')
-    fine = step('buscar', search) and step('traer el primero', bring)
-    say('Todo en orden.' if fine else 'Si arriba dice MAL, probá «actualizar» y de nuevo «prueba».')
-    sys.exit(0 if fine else 1)
+    videos = []
+    tell(f'Pescador {VERSION}, Python {sys.version.split()[0]}, yt-dlp {libraries.version() or "sin instalar"}')
+    tell(f'JavaScript: {", ".join(runtimes(libraries.lib)) or "ninguno (anda igual, pero conviene instalar deno)"}')
+    if not step('buscar', search):
+        return False
+    downloads = Downloads(home / 'prueba', libraries.lib, spare=spare)
+    return any([step(f'traer un tema {name}', functools.partial(bring, way)) for name, way in downloads.ways])
 
 
 def main():
@@ -766,7 +908,11 @@ def main():
         if asked.orden == 'actualizar':
             update(home)
         elif asked.orden == 'prueba':
-            check(home)
+            libraries = Libraries(home)
+            libraries.settle()
+            fine = check(home, libraries, say)
+            say('Todo en orden.' if fine else 'Si arriba dice MAL, probá «actualizar» y de nuevo «prueba».')
+            sys.exit(0 if fine else 1)
         else:
             start(home, asked.puerto, remembered.read_text() if remembered.exists() else None)
     except Trouble as e:

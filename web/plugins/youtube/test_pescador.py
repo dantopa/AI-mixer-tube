@@ -2,16 +2,18 @@
 
 import json
 import os
+import sys
 import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 import pescador
-from pescador import Door, Downloads, Libraries, Music, Song, Trouble, explain, seconds, signature
+from pescador import Door, Downloads, Fisherman, Libraries, Music, NotASong, Song, Trouble, explain, seconds, signature
 
 UPLOAD, RECORD = True, False
 
@@ -183,13 +185,25 @@ class TheSea(unittest.TestCase):
         self.assertIn(('search', 'Fuiste Gilda'), api.asked)
 
 
+def refuse(reason, tries=None):
+    """A way that never brings anything. What it was asked for goes to [tries]."""
+
+    def way(video, song):
+        if tries is not None:
+            tries.append(video)
+        raise reason if isinstance(reason, Exception) else RuntimeError(reason)
+
+    return way
+
+
 class Bringing(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
-    def downloads(self, fetch, **more):
+    def downloads(self, *ways, **more):
+        """Ones that go by [ways], called "0", "1"... in the log."""
         d = Downloads(self.folder / 'temas', self.folder / 'lib', **more)
-        d.fetch = fetch
+        d.ways = [(str(n), way) for n, way in enumerate(ways)]
         return d
 
     def write(self, d, name, size=10):
@@ -199,17 +213,17 @@ class Bringing(unittest.TestCase):
 
     def test_it_is_brought_once_and_kept(self):
         brought = []
-        d = self.downloads(lambda address, song: brought.append(address) or self.write(d, 'abc123.webm'))
+        d = self.downloads(lambda video, song: brought.append(video) or self.write(d, 'abc123.webm'))
         first = d.song('abc123')
         self.assertIs(d.song('abc123'), first)
         self.assertTrue(first.over.wait(5))
-        self.assertEqual(brought, ['https://www.youtube.com/watch?v=abc123'])
+        self.assertEqual(brought, ['abc123'])
         # On another day, it is still there.
         self.assertTrue(Downloads(self.folder / 'temas', self.folder / 'lib').song('abc123').file)
 
     def test_one_that_was_lost_is_tried_again_and_the_mechanic_hears_about_it(self):
         broken = []
-        d = self.downloads(lambda *_: (_ for _ in ()).throw(RuntimeError('HTTP Error 403')), on_broken=lambda: broken.append(1))
+        d = self.downloads(refuse('HTTP Error 403'), on_broken=lambda: broken.append(1))
         first = d.song('abc123')
         first.over.wait(5)
         self.assertEqual(first.trouble.code, 'broken')
@@ -220,12 +234,7 @@ class Bringing(unittest.TestCase):
 
     def test_when_youtube_asks_for_a_break_it_gets_one(self):
         tries = []
-
-        def refuse(address, song):
-            tries.append(address)
-            raise RuntimeError('ERROR: Sign in to confirm you’re not a bot. Use --cookies')
-
-        d = self.downloads(refuse)
+        d = self.downloads(refuse('ERROR: Sign in to confirm you’re not a bot. Use --cookies', tries))
         for video in ('abc123', 'abc123', 'def456', 'abc123'):
             song = d.song(video)
             self.assertTrue(song.over.wait(5))
@@ -237,14 +246,82 @@ class Bringing(unittest.TestCase):
         self.assertEqual(len(tries), 2)
         self.assertGreater(d.quiet_until - time.time(), 110)
 
+    def test_what_one_way_cannot_bring_another_one_does(self):
+        tries, said = [], []
+        d = self.downloads(refuse('HTTP Error 403', tries), lambda video, song: self.write(d, f'{video}.webm'), tell=said.append)
+        song = d.song('abc123')
+        self.assertTrue(song.over.wait(5))
+        self.assertIsNone(song.trouble)
+        self.assertRegex(said[0], r'^trajo «abc123».*, 1$')
+        # From then on, straight to the one that works. The other one is still there, for the day it is needed.
+        self.assertTrue(d.song('def456').over.wait(5))
+        self.assertEqual((tries, [name for name, _ in d.ways]), (['abc123'], ['1', '0']))
+
+    def test_a_way_that_is_not_for_here_is_skipped(self):
+        d = self.downloads(refuse('HTTP Error 403'), lambda *_: None, lambda video, song: self.write(d, f'{video}.webm'))
+        song = d.song('abc123')
+        self.assertTrue(song.over.wait(5))
+        self.assertIsNone(song.trouble)
+
+    def test_when_no_way_works_the_gravest_reason_counts_and_all_are_told(self):
+        gone, broken, bot = 'ERROR: Video unavailable', 'HTTP Error 403', 'ERROR: Sign in to confirm you’re not a bot. Use --cookies'
+        for reasons, code in [((gone, gone), 'unavailable'), ((gone, broken), 'broken'), ((broken, bot, gone), 'rate-limited')]:
+            with self.subTest(reasons), self.assertRaises(Trouble) as caught:
+                self.downloads(*map(refuse, reasons)).fetch('abc123', Song())
+            self.assertEqual(caught.exception.code, code)
+            self.assertEqual(caught.exception.detail.count(' | '), len(reasons) - 1)
+            self.assertNotIn('--cookies', caught.exception.detail)
+
+    def test_some_reasons_are_enough(self):
+        # Without a line there is no way, and what is not a song for one is not for any.
+        for reason, kind in [('Network is unreachable', Trouble), (NotASong('unavailable', 'it is live'), NotASong)]:
+            tries = []
+            with self.subTest(reason), self.assertRaises(kind):
+                self.downloads(refuse(reason), refuse('HTTP Error 403', tries)).fetch('abc123', Song())
+            self.assertEqual(tries, [])
+
+    def test_changes_are_made_between_one_song_and_the_next(self):
+        steps, go = [], threading.Event()
+
+        def slow(video, song):
+            steps.append(f'{video} starts')
+            go.wait(5)
+            steps.append(f'{video} ends')
+            return self.write(d, f'{video}.webm')
+
+        d = self.downloads(slow)
+        first = d.song('first')
+        change = threading.Thread(target=d.between_songs, args=(lambda: steps.append('change'),))
+        change.start()
+        time.sleep(0.1)
+        second = d.song('second')
+        time.sleep(0.1)
+        go.set()
+        self.assertTrue(first.over.wait(5) and second.over.wait(5))
+        change.join(5)
+        self.assertEqual(steps, ['first starts', 'first ends', 'change', 'second starts', 'second ends'])
+        with self.assertRaises(ZeroDivisionError):
+            d.between_songs(lambda: 1 / 0)
+        self.assertTrue(d.song('third').over.wait(5))
+
     def test_old_ones_leave_when_there_is_no_room(self):
-        d = self.downloads(None)
+        d = self.downloads()
         d.KEPT = 25
         old, recent, latest = (self.write(d, f'{n}.webm') for n in ('old', 'recent', 'latest'))
         for age, file in ((9000, old), (4000, recent)):
             os.utime(file, (time.time() - age,) * 2)
         d.tidy(latest)
         self.assertEqual({f.name for f in d.folder.iterdir()}, {'recent.webm', 'latest.webm'})
+
+    def test_of_youtubes_player_only_the_latest_is_kept(self):
+        d = self.downloads()
+        digested = self.folder / 'cache/challenge-solver'
+        digested.mkdir(parents=True)
+        for age in range(4):
+            (digested / f'player{age}.json').touch()
+            os.utime(digested / f'player{age}.json', (time.time() - age * 1000,) * 2)
+        d.tidy(self.write(d, 'latest.webm'))
+        self.assertEqual({f.name for f in digested.iterdir()}, {'player0.json', 'player1.json'})
 
     def test_out_of_what_youtube_offers_it_takes_the_original_in_opus(self):
         try:
@@ -287,7 +364,7 @@ class Knocking(unittest.TestCase):
         self.downloads = Downloads(folder / 'temas', folder / 'lib')
         self.hellos = []
         music = Music(Api(search=[card('a')]))
-        self.door = Door(0, 'una-clave', music, self.downloads, on_hello=self.hellos.append)
+        self.door = Door(0, 'una-clave', music, self.downloads, on_hello=self.hellos.append, again='soplá tres veces')
         threading.Thread(target=self.door.serve_forever, daemon=True).start()
         self.addCleanup(self.door.server_close)
         self.addCleanup(self.door.shutdown)
@@ -319,23 +396,27 @@ class Knocking(unittest.TestCase):
         self.assertEqual(manifest['hosts'][0], self.door.origin)
         code = self.ask('/una-clave/plugin.js')[2].decode()
         self.assertIn(f"const HOME = '{self.door.address}'", code)
-        self.assertIn('abrí la terminal y corré pescador.py', code)
+        self.assertIn('el pescador está apagado: soplá tres veces', code)
         # It tells which one it is, so that an old one can be told from this.
         self.assertIn(f"const VERSION = '{manifest['version']}'", code)
         for left in ('la-llave', ':8765', 'prendelo de nuevo'):
             self.assertNotIn(left, code)
+        # A terminal cannot be opened from a page; an app can.
+        self.assertNotIn('wake', manifest)
+        self.door.wake = 'un-bagre://arriba'
+        self.assertEqual(json.loads(self.ask('/una-clave/plugin.json')[2]), {**manifest, 'wake': 'un-bagre://arriba'})
 
     def test_a_song_from_start_to_end(self):
         go = threading.Event()
 
-        def fetch(address, song):
+        def way(video, song):
             song.got, song.total = 1, 4
             go.wait(5)
             file = self.downloads.folder / 'abc123.webm'
             file.write_bytes(b'opus')
             return file
 
-        self.downloads.fetch = fetch
+        self.downloads.ways = [('así', way)]
         self.assertEqual(json.loads(self.ask('/una-clave/song/abc123')[2]), {'here': False, 'got': 1, 'total': 4})
         self.assertEqual(self.ask('/una-clave/audio/abc123')[0], 404)
         go.set()
@@ -345,7 +426,7 @@ class Knocking(unittest.TestCase):
         self.assertEqual(headers['Access-Control-Allow-Origin'], '*')
 
     def test_what_goes_wrong_is_told_in_the_terms_of_the_app(self):
-        self.downloads.fetch = lambda *_: (_ for _ in ()).throw(RuntimeError('ERROR: Video unavailable'))
+        self.downloads.ways = [('así', refuse('ERROR: Video unavailable'))]
         status, _, body = self.ask('/una-clave/song/abc123')
         self.assertEqual(status, 502)
         self.assertEqual(json.loads(body)['code'], 'unavailable')
@@ -360,14 +441,25 @@ class Freshness(unittest.TestCase):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.libraries = Libraries(self.home)
         self.brought = []
+        self.latest, self.code = '2026.12.12', ''
         self.libraries.pip = self.pip
+        # The ones that are really installed, if any, come back for the other tests.
+        known = {name: module for name, module in sys.modules.items() if name.partition('.')[0] in Libraries.NAMES}
+        self.addCleanup(lambda: (self.libraries.forget(), sys.path.remove(str(self.libraries.lib)), sys.modules.update(known)))
 
-    def pip(self, *packages, version='2026.12.12'):
+    def pip(self, *packages):
         self.brought.append(packages)
-        folder = self.libraries.next / f'yt_dlp-{version}.dist-info'
-        folder.mkdir(parents=True, exist_ok=True)
+        about = self.libraries.next / f'yt_dlp-{self.latest}.dist-info'
+        about.mkdir(parents=True, exist_ok=True)
         requires = "Requires-Dist: yt-dlp-ejs==0.9.0; extra == 'default'"
-        (folder / 'METADATA').write_text(f'Metadata-Version: 2.1\nName: yt-dlp\nVersion: {version}\n{requires}\n')
+        (about / 'METADATA').write_text(f'Metadata-Version: 2.1\nName: yt-dlp\nVersion: {self.latest}\n{requires}\n')
+        for name in ('yt_dlp', 'ytmusicapi'):
+            (self.libraries.next / f'{name}.py').write_text(f'version = {self.latest!r}\n{self.code}\n')
+
+    def loaded(self):
+        import yt_dlp
+
+        return yt_dlp.version
 
     def test_the_solver_is_the_one_yt_dlp_asks_for(self):
         self.assertTrue(self.libraries.bring())
@@ -382,7 +474,8 @@ class Freshness(unittest.TestCase):
         self.libraries.settle()
 
         def cut(*_):
-            self.pip(version='2027.1.1')
+            self.latest = '2027.1.1'
+            self.pip()
             raise Trouble('broken', 'no network')
 
         self.libraries.pip = cut
@@ -390,6 +483,48 @@ class Freshness(unittest.TestCase):
             self.libraries.bring()
         self.libraries.settle()
         self.assertEqual(self.libraries.version(), '2026.12.12')
+
+    def test_new_ones_take_over_without_starting_again(self):
+        self.libraries.bring()
+        self.libraries.settle()
+        self.assertEqual(self.loaded(), '2026.12.12')
+        self.latest = '2027.1.1'
+        self.assertTrue(self.libraries.bring())
+        self.assertEqual(self.loaded(), '2026.12.12')
+        self.libraries.settle()
+        self.assertEqual(self.loaded(), '2027.1.1')
+
+    def test_ones_that_do_not_load_are_left_out(self):
+        self.libraries.bring()
+        self.libraries.settle()
+        self.latest, self.code = '2027.1.1', 'import something_this_python_does_not_have'
+        self.libraries.bring()
+        with self.assertRaises(Trouble):
+            self.libraries.settle()
+        self.assertEqual((self.loaded(), self.libraries.version()), ('2026.12.12', '2026.12.12'))
+        self.assertEqual({f.name for f in self.home.iterdir()}, {'lib'})
+
+    def test_a_fisherman_repairs_himself_when_something_breaks(self):
+        self.libraries.bring()
+        self.libraries.settle()
+        os.utime(self.libraries.lib / 'whole', (time.time() - pescador.DAY,) * 2)
+        said = []
+        # It does not go to YouTube: what matters is what he does with his libraries.
+        self.enterContext(unittest.mock.patch.object(pescador, 'Music', lambda: 'a new line'))
+        fisherman = Fisherman(self.home, said.append, 0, self.libraries)
+        self.addCleanup(fisherman.door.server_close)
+        fisherman.downloads.ways = [('así', lambda *about: refuse(f'HTTP Error 403 with {self.loaded()}')(*about))]
+        self.latest = '2027.1.1'
+        fisherman.downloads.song('abc123').over.wait(5)
+        until = time.time() + 5
+        while 'ahora uso yt-dlp 2027.1.1' not in said and time.time() < until:
+            time.sleep(0.01)
+        self.assertEqual(said[-1], 'ahora uso yt-dlp 2027.1.1')
+        self.assertEqual(fisherman.door.music, 'a new line')
+        fisherman.downloads.song('abc123').over.wait(5)
+        self.assertIn('with 2027.1.1', said[-1])
+        # Once in a while, not at every failure.
+        self.assertEqual(len(self.brought), 4)
 
 
 if __name__ == '__main__':

@@ -3,6 +3,7 @@ import type { Booth } from '../../app/booth.ts'
 import type { Library, PluginOffer, Source } from '../../app/library.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
+import { Wake } from '../bits/Wake.tsx'
 import { close, open } from '../sheets.ts'
 import { plainTitle } from '../words.ts'
 import { useLibrary } from './useLibrary.ts'
@@ -118,7 +119,7 @@ function SourceRow({
     <li class={s.enabled ? 'source' : 'source off'}>
       <div class="source-text">
         <strong>{s.name}</strong>
-        <span>{s.detail ?? (connected && s.account ? s.account : s.blurb)}</span>
+        <span>{s.wake ? 'Su programa está apagado.' : (s.detail ?? (connected && s.account ? s.account : s.blurb))}</span>
         {s.enabled && !s.mixes && <span class="why">Se puede escuchar, pero no mezclar</span>}
         {s.scan && (
           <span>
@@ -128,7 +129,8 @@ function SourceRow({
         )}
       </div>
       <div class="source-do">
-        {s.enabled && s.connects && s.state !== 'needs-setup' && (
+        {s.enabled && s.wake && <Wake booth={booth} source={s} />}
+        {s.enabled && !s.wake && s.connects && s.state !== 'needs-setup' && (
           <button type="button" class="pill" onClick={guarded(() => (connected ? library.disconnect(s.id) : library.connect(s.id)))}>
             {connected ? 'Desconectar' : s.state === 'expired' ? 'Renovar' : 'Conectar'}
           </button>

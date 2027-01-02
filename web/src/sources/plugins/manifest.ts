@@ -1,5 +1,5 @@
 import { speaksOurContract } from '../contract.ts'
-import { originOf } from './hosts.ts'
+import { isAtHome, originOf } from './hosts.ts'
 import { PluginRefused } from './refused.ts'
 import { tidy } from './tidy.ts'
 import { WORDS } from './words.ts'
@@ -19,6 +19,8 @@ export interface PluginManifest {
   /** Addresses it always needs. The person's own server is not here: it is a setting. */
   hosts: string[]
   settings: PluginSetting[]
+  /** It speaks for a program of this very device, an app: the address that starts it, when it does not answer. */
+  wake?: string
 }
 
 export interface PluginCapabilities {
@@ -96,6 +98,11 @@ export function readManifest(data: unknown): PluginManifest {
   })
   if (new Set(settings.map((s) => s.key)).size !== settings.length) throw wrong('settings')
 
+  // An app's own address, which no page nor any other program answers to. The person is who opens it, with a tap.
+  const wake = m.wake === undefined ? undefined : text(m, 'wake', 80)
+  if (wake !== undefined && !(/^[a-z]+-[a-z-]+:\/\/[a-z/-]+$/.test(wake) && !wake.startsWith('android-app:') && hosts.some(isAtHome)))
+    throw wrong('wake')
+
   return {
     id,
     name: text(m, 'name', 60),
@@ -106,6 +113,7 @@ export function readManifest(data: unknown): PluginManifest {
     capabilities,
     hosts: [...new Set(hosts)],
     settings,
+    ...(wake && { wake }),
   }
 }
 

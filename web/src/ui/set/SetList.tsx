@@ -5,6 +5,7 @@ import type { Tune } from '../../app/library.ts'
 import { SAMPLE_RATE } from '../../core/audio.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { Picture } from '../bits/Picture.tsx'
+import { Wake } from '../bits/Wake.tsx'
 import { inksOf, type Ink } from '../inks.ts'
 import { useLibrary } from '../panels/useLibrary.ts'
 import { pastOf, showPast } from '../past.ts'
@@ -59,11 +60,15 @@ export function SetList({ booth }: { booth: Booth }) {
       {booth.asleep().map((s) => (
         <p key={s.id} class="asleep">
           <span>
-            {s.name}: {s.detail ?? 'hace falta que le des permiso de nuevo'}
+            {s.name}: {s.wake ? 'su programa está apagado' : (s.detail ?? 'hace falta que le des permiso de nuevo')}
           </span>
-          <button type="button" class="pill" onClick={() => void booth.wake(s.id)}>
-            Dar permiso
-          </button>
+          {s.wake ? (
+            <Wake booth={booth} source={s} />
+          ) : (
+            <button type="button" class="pill" onClick={() => void booth.wake(s.id)}>
+              Dar permiso
+            </button>
+          )}
         </p>
       ))}
       {(past > 0 || showPast.value) && (

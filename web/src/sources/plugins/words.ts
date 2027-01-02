@@ -19,6 +19,7 @@ export const WORDS = {
   links: 'abrir links de temas y de listas',
   similar: 'proponer temas parecidos',
   scan: 'traer tu biblioteca entera',
+  wake: 'pedirte que abras su app cuando esté apagada',
   forgotten: 'Volvé a cargar la dirección del plugin: ya no la tengo.',
   missing: (label: string) => `Falta completar «${label}».`,
   badServer: (typed: string) => `«${typed}» no sirve como dirección. Tiene que ser algo como https://musica.ejemplo.com`,

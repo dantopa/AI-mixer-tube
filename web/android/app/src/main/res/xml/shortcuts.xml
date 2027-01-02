@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Holding the icon down. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="fisherman"
+        android:icon="@mipmap/icon"
+        android:shortcutShortLabel="@string/fisherman">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.bagracho"
+            android:targetClass="app.bagracho.FishermanActivity" />
+    </shortcut>
+</shortcuts>

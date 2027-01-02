@@ -61,11 +61,12 @@ class Bucket(pescador.Downloads):
 
     pond = None
 
-    def downloader(self):
-        return None
+    def __init__(self, *about):
+        super().__init__(*about)
+        self.ways = [('del estanque', self.scoop)]
 
-    def fetch(self, address, song):
-        source = next(self.pond.glob(f'{address.split("=")[1]}.*'), None)
+    def scoop(self, video, song):
+        source = next(self.pond.glob(f'{video}.*'), None)
         if not source:
             raise RuntimeError('ERROR: [youtube] Video unavailable')
         whole = source.read_bytes()
@@ -83,6 +84,7 @@ if __name__ == '__main__':
     music = pescador.Music(Pond(json.loads((Bucket.pond / 'songs.json').read_text('utf-8'))))
     with tempfile.TemporaryDirectory() as folder:
         downloads = Bucket(Path(folder), Path(folder), lambda text: print(text, file=sys.stderr, flush=True))
-        door = pescador.Door(int(sys.argv[2]) if len(sys.argv) > 2 else 0, 'la-clave-de-prueba', music, downloads, downloads.tell)
+        port = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+        door = pescador.Door(port, 'la-clave-de-prueba', music, downloads, downloads.tell, again='soplá tres veces', wake='un-bagre://arriba')
         print(f'{door.address}/plugin.json', flush=True)
         door.serve_forever()

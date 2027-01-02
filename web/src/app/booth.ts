@@ -394,7 +394,7 @@ export class Booth {
     }
     // Some permissions end with the visit, and only a tap can bring them back: this is one. It is asked for once (there is a
     // button for later), and the music does not wait for the answer.
-    const asleep = this.asleep().map((s) => s.id)
+    const asleep = this.asleep().flatMap((s) => (s.wake ? [] : [s.id]))
     for (const id of asleep) if (!this.begged.includes(id)) void this.wake(id)
     this.begged = asleep
     let speaker: Output
@@ -422,19 +422,23 @@ export class Booth {
     await this.speaker?.run(false)
   }
 
-  /** Sources that need the person's permission again, and hold songs of the set that nobody else can give. */
+  /**
+   * Sources that wait for a tap of the person: those that need their permission again and hold songs of the set that nobody
+   * else can give, and programs of this device that are turned off.
+   */
   asleep(): Source[] {
     const stuck = this.songs.value.filter((t) => !t.offers.some((o) => o.available))
     return this.library
       .sources()
-      .filter((s) => s.enabled && s.state === 'expired' && stuck.some((t) => t.offers.some((o) => o.source === s.id)))
+      .filter((s) => s.enabled && (s.wake || (s.state === 'expired' && stuck.some((t) => t.offers.some((o) => o.source === s.id)))))
   }
 
-  /** Asks for that permission, and tries again what failed for lack of it. Call it from a tap. */
+  /** Asks for that permission, or waits for that program to answer, and tries again what failed without it. Call it from a tap. */
   async wake(source: string): Promise<void> {
     try {
       await this.library.connect(source)
       this.retry()
+      this.radio.again()
     } catch (e) {
       this.notice.value = e instanceof Error ? e.message : 'No respondió'
     }

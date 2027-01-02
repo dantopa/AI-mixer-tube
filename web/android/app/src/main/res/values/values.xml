@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="name">Bagracho</string>
+    <string name="fisherman">El pescador</string>
+    <string name="share">Sumar a Bagracho</string>
+
+    <color name="night">#06060D</color>
+
+    <style name="Night" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:colorBackground">@color/night</item>
+    </style>
+
+    <!-- What is seen while he wakes up. -->
+    <style name="Night.Entry" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/night</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/fish</item>
+        <item name="postSplashScreenTheme">@style/Night</item>
+    </style>
+</resources>

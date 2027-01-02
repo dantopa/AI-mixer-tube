@@ -8,6 +8,8 @@ export interface Limits {
   /** To be up and answering, cage included. */
   launch: number
   connect: number
+  /** For a program that the person has just started to answer. */
+  wake: number
   search: number
   similar: number
   scan: number
@@ -21,6 +23,7 @@ export interface Limits {
 export const LIMITS: Limits = {
   launch: 10_000,
   connect: 15_000,
+  wake: 15_000,
   search: 8_000,
   similar: 15_000,
   scan: 30_000,

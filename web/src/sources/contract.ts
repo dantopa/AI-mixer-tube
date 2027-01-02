@@ -168,7 +168,9 @@ export interface SourceConnector {
   forget?(sourceTrackId: string): Promise<void>
   /** Every failure is a `SourceError`, except the caller's own cancellation (an `AbortError`). */
   getPlayable(sourceTrackId: string, request: PlayableRequest): Promise<Playable>
-  /** Tells when the status changes on its own: a permission that ran out, a plugin that died. */
+  /** The source is a program of this very device, and the last time nobody answered: the address that starts it. */
+  wake?(): string | undefined
+  /** Tells when the status changes on its own: a permission that ran out, a plugin that died, a program that was turned off. */
   onStatus?(listener: (status: ConnectionStatus) => void): () => void
 }
 

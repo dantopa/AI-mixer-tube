@@ -23,6 +23,8 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
   let status: ConnectionStatus = missing(manifest, granted.settings) ?? { state: 'ready' }
   let session: Session | null = null
   let strikes = 0
+  /** The program it speaks for did not answer the last time. */
+  let asleep = false
 
   const become = (next: ConnectionStatus) => {
     status = next
@@ -32,6 +34,10 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
     session?.stop()
     session = null
     become({ state: 'failed', reason })
+  }
+  const sleeps = (now: boolean) => {
+    if (asleep === (asleep = now && manifest.wake !== undefined)) return
+    for (const l of listeners) l(status)
   }
   const strike = (why: unknown) => {
     console.warn(`[${id}] ${why instanceof Error ? why.message : String(why)}`)
@@ -64,8 +70,9 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
       if (!mine.over) strikes = 0
       let failure = e instanceof NoCage ? new SourceError('unavailable', e.message, { sourceId: id }) : asSourceError(e, id)
       // The plugin cannot know: to it, a server that is off and a browser that says no look the same.
-      if (failure.code === 'offline' && hosts.some(isAtHome) && (await homeIsClosed()))
-        failure = new SourceError('offline', failure.message, { sourceId: id, words: WORDS.closed, cause: e })
+      const closed = failure.code === 'offline' && hosts.some(isAtHome) && (await homeIsClosed())
+      if (closed) failure = new SourceError('offline', failure.message, { sourceId: id, words: WORDS.closed, cause: e })
+      sleeps(failure.code === 'offline' && !closed)
       // For whoever is writing the plugin.
       console.debug(`[${id}] ${question.method}: ${failure.code}: ${failure.message}`)
       throw failure
@@ -73,6 +80,7 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
     try {
       const answer = read(value)
       strikes = 0
+      sleeps(false)
       return answer
     } catch (e) {
       strike(e)
@@ -101,12 +109,14 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
         const methods = await (signal ? racing(running().methods(), signal) : running().methods())
         // At home the browser asks first, and somebody has to read it.
         const limit = limits.connect * (hosts.some(isAtHome) ? 3 : 1)
-        const account = methods.has('connect') ? await ask({ method: 'connect', args: [], limit }, readAccount, signal) : undefined
+        const greet = () => ask({ method: 'connect', args: [], limit }, readAccount, signal)
+        const account = methods.has('connect') ? await (manifest.wake ? patiently(greet, limits.wake) : greet()) : undefined
         become({ state: 'ready', ...(account && { account }) })
       } catch (e) {
         if (isAbort(e)) throw e
-        // Turned off on the way: the reason is already there.
-        if (status.state === 'ready')
+        // Turned off on the way: the reason is already there. And a program that is asleep may wake up at any time: it is asked
+        // again with every search.
+        if (status.state === 'ready' && !asleep)
           become({ state: 'failed', reason: !session || session.over ? WORDS.crashed : inWords(asSourceError(e, id), hosts) })
       }
       return status
@@ -135,11 +145,25 @@ export function launchPlugin(installed: InstalledPlugin, open: OpenLine = openCa
         signal,
       ),
 
+    ...(manifest.wake && { wake: () => (asleep ? manifest.wake : undefined) }),
+
     onStatus(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
   } satisfies SourceConnector
+}
+
+/** A program that was just started takes a moment to answer. */
+async function patiently<T>(greet: () => Promise<T>, ms: number): Promise<T> {
+  for (const until = Date.now() + ms; ;) {
+    try {
+      return await greet()
+    } catch (e) {
+      if (!(e instanceof SourceError && e.code === 'offline') || Date.now() > until) throw e
+    }
+    await new Promise((go) => setTimeout(go, 500))
+  }
 }
 
 /** Plugins have a drawer of their own among the ids: none can pass for one of the app's sources. */
