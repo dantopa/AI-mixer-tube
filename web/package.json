@@ -1,7 +1,7 @@
 {
   "name": "bagracho-web",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "Bagracho: le tirás temas y te arma el enganchado. Todo en el navegador, sin servidor.",
   "scripts": {

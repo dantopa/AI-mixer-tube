@@ -97,12 +97,12 @@ describe('the fisherman', () => {
     }
     await open()
     expect(await page.getByRole('dialog').count()).toBe(0)
+    await page.getByText(/^Página \d+\.\d+\.\d+, app 9\.9$/).waitFor()
     expect(await page.evaluate(() => window.booth.library.sources().some((s) => s.plugin && s.state === 'ready'))).toBe(true)
     await page.evaluate(() => window.booth.library.removePlugin(window.booth.library.sources().find((s) => s.plugin)!.id))
     await page.waitForTimeout(1000)
     await open()
     await page.getByRole('heading', { name: 'Una fuente nueva' }).waitFor()
-    await page.getByText(/^Página \d+\.\d+\.\d+, app 9\.9$/).waitFor()
   })
 
   it('asks for permission, says what it wants, and is added in two taps', async () => {
