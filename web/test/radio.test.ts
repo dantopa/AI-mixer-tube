@@ -141,6 +141,23 @@ describe('the radio', () => {
     expect(booth.notice.value).toBeNull()
   })
 
+  it('always has something to mix into, even if nothing it brings goes with the song and each one takes a while', async () => {
+    await tuneIn({ earTakes: 9 })
+    const { booth, shelf } = venue
+    booth.taste.value = { stay: Infinity }
+    // Near enough to be mixed, too far to be a good choice: until there is one that is.
+    for (let i = 1; i <= 7; i++) venue.song(`soso${i}`, { bpm: 101.5 + i / 10, seed: i, arrangement: SHORT })
+    shelf.radio = () => ['soso1', 'soso2', 'soso3', 'like1', 'soso4', 'like4', 'soso5', 'like7']
+    await booth.play()
+    await venue.until(() => booth.plan.value?.songs.length === 2, 30)
+    // From the first one it has heard, there is a mix waiting; and it is never left without one.
+    let alone = 0
+    await venue.run(20, () => (booth.plan.value!.songs.length < 2 || booth.plan.value!.transitions[0].beats === 0) && alone++)
+    expect(alone).toBe(0)
+    await venue.until(() => set().filter((id) => id.startsWith('like')).length === 3 && booth.plan.value?.songs.length === 4, 60)
+    expect(booth.dry).toBe(0)
+  })
+
   it('says it once when nothing works, tries now and then, and goes on as soon as it can', async () => {
     await tuneIn()
     const { booth, shelf } = venue

@@ -48,7 +48,9 @@ Mientras suenan dos temas, el ritmo no se mueve: manda el del que ya estaba. El 
 
 ### Que no pare
 
-Con música sonando y menos de tres temas por delante, la radio (`src/app/radio.ts`) sale a buscar parecidos al último que eligió la persona. Los trae alguna fuente que sepa; hoy, la única es [el pescador](plugins/youtube/README.md), que trae YouTube Music desde el propio aparato. Lo que elige la persona siempre va antes que lo que trajo la radio, lo que no se pudo mezclar se va sin molestar, y si la fuente no contesta, vuelve a probar cada vez más espaciado. Parecido no quiere decir del mismo ritmo ni del mismo tono: los que no van con el que eligió la persona los devuelve y busca otro; afloja con el tono después de seis y con el ritmo después de doce. De los que quedan, primero va el que mejor engancha.
+Con música sonando y menos de tres temas por delante, la radio (`src/app/radio.ts`) sale a buscar parecidos al último que eligió la persona. Los trae alguna fuente que sepa; hoy, la única es [el pescador](plugins/youtube/README.md), que trae YouTube Music desde el propio aparato. Lo que elige la persona siempre va antes que lo que trajo la radio, lo que no se pudo mezclar se va sin molestar, y si la fuente no contesta, vuelve a probar cada vez más espaciado. Parecido no quiere decir del mismo ritmo ni del mismo tono, así que de cada tema mira primero 30 segundos (ritmo y tono, unos segundos de trabajo) y devuelve ahí mismo el que no va. Es exigente con los primeros que trae y va aflojando. El mejor de los que no convencen pero se pueden enganchar queda de repuesto hasta que aparece uno mejor: que siempre haya con qué enganchar va antes que la pareja ideal. Mientras escucha un tema ya está bajando el que sigue.
+
+Lo que hizo el DJ queda anotado en el aparato (`src/app/diary.ts`): qué enganchó con qué, a qué velocidad, qué devolvió y por qué. Se copia desde los ajustes, con "Copiar la bitácora del DJ".
 
 Una lista larga no se trae de golpe: se bajan y se escuchan los 8 temas que siguen en un teléfono, 24 en una computadora. Los archivos propios se escuchan todos, porque no gastan datos y conocerlos mejora el orden.
 
@@ -63,6 +65,7 @@ En un servidor de cuatro núcleos, con 36 temas reales (cumbia, reggaetón, hous
 | Mezclas con dos voces a la vez más de un segundo, 296 pares   | 6 % (73 % antes de que escuchara las voces)                         |
 | La voz del nuevo entra justo en el cambio, los mismos pares   | 72 % (15 % antes)                                                   |
 | Dónde hay voz, contra una red diez veces más grande (Demucs)  | 88 % de acuerdo en 18 temas; 90 a 100 % en 5 de 6 de cumbia villera |
+| Las dos bandas sonando parejas en cada enganche, 106 pares    | 15 s de mediana (10 antes)                                          |
 | Lo que sale del navegador contra el cálculo de referencia     | menos de una diezmilésima de diferencia, enganche incluido          |
 | Escuchar un tema de 4 minutos                                 | unos 12 s con cuatro núcleos, 25 s con uno                          |
 | Grabar 5:46 a WAV                                             | 8 s                                                                 |

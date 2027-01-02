@@ -93,6 +93,7 @@ async function listen({ job, left, right }: Extract<ToEar, { type: 'listen' }>):
           wanted()
           page.postMessage({ type: 'progress', job, step, share })
         },
+        glimpse: (glimpse) => page.postMessage({ type: 'glimpse', job, glimpse }),
         wave: (wave) => page.postMessage({ type: 'wave', job, wave }),
         samplesDone: () => giveBack(left, right),
       },

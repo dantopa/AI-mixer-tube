@@ -293,6 +293,9 @@ function draft(
   const off = (stayed - wish) / Math.max(30, wish)
   score -= off < 0 ? 1.2 * off * off + 0.25 * -off : 0.7 * off * off + 0.2 * off
 
+  // Asked for right now: what was a good moment two phrases later is not one any more.
+  if (q.atOnce) score -= 0.05 * Math.max(0, out.a.bars.start[fromOut] - q.freeFrom - 12)
+
   // What the crowd does not get to hear of the new song.
   const skipped = inc.a.bars.start[fromIn] / inc.a.duration
   score -= 0.9 * skipped
@@ -307,9 +310,10 @@ function draft(
   if (sa < out.bars) score += 0.15 * Math.min(1, Math.max(0, before - average(out.drive, sa, sa + 8)))
 
   score -= 3 * Math.max(0, bend - 0.04) + 1.2 * bend
-  // A mix should last long enough to be one, and not so long that it becomes a third song.
+  // A mix should last long enough for both to be heard together, and not so long that it becomes a third song. Somebody who
+  // asked for it now would rather have it than have it long.
   const seconds = beats * tempoOut
-  score -= 0.03 * Math.max(0, 12 - seconds) + 0.015 * Math.max(0, seconds - 32)
+  score -= 0.03 * Math.max(0, (q.atOnce ? 12 : 20) - seconds) + 0.015 * Math.max(0, seconds - 32)
   return { transition, shape, sa, sb, moment: `${sa}/${sb}`, score, tempoChange, onPhrase: phrase >= 0.8, heard }
 }
 
@@ -325,7 +329,7 @@ function tryOut(out: Side, inc: Side, d: Draft): Plan {
     sungIn: d.heard.sungIn,
   }
   if (d.transition.beats > 0) simulate(out, inc, d.transition, d.shape, d.sa, d.sb, facts)
-  const cost = 0.09 * Math.max(0, facts.hole - 2.5) + 0.05 * Math.max(0, facts.bump - 2.5) + 0.7 * facts.bassless + 1.1 * facts.harmonyClash
+  const cost = 0.09 * Math.max(0, facts.hole - 2.5) + 0.05 * Math.max(0, facts.bump - 2.5) + 0.7 * facts.bassless + 1.8 * facts.harmonyClash
   return { transition: d.transition, score: d.score - cost, facts }
 }
 

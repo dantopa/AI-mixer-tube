@@ -1,6 +1,6 @@
 import { computed, effect, signal, type ReadonlySignal } from '@preact/signals'
 import type { Analysis } from '../core/analysis/analyze.ts'
-import { keySteps } from '../core/mix/order.ts'
+import { keySteps, misfit } from '../core/mix/order.ts'
 import { MAX_BEND, tempoGap } from '../core/mix/planner.ts'
 import { worthRetrying, type Booth, type Hearing } from './booth.ts'
 import type { Tune } from './library.ts'
@@ -15,17 +15,15 @@ const SIZES = { least: 60, most: 600 }
 /** Milliseconds before asking again when it did not work. Twice as long every time in a row, up to ten minutes. */
 const REST = { least: 20_000, most: 600_000 }
 /**
- * How far from the tempo and the key of the person's song one it brings may be (steps on the wheel of keys): two songs that
- * do not meet are a cut, not a mix, and who knows songs that are alike says nothing about either. It looks for the good ones first; after that many that
- * were not, it asks for less, and in the end the music matters more than the mix.
+ * How far from the tempo and the key of the person's song one it brings may be (steps on the wheel of keys): who knows songs
+ * that are alike says nothing about either. It looks for the good ones first, and after that many that were not, it asks
+ * for less. Never so little that the two could not be mixed.
  */
-const MEETS: { misfits: number; gap: number; steps: number }[] = [
-  { misfits: 6, gap: 0.07, steps: 2 },
-  { misfits: 12, gap: 0.07, steps: 6.25 },
-  { misfits: 18, gap: MAX_BEND, steps: 6.25 },
+const GOES: { misfits: number; gap: number; steps: number }[] = [
+  { misfits: 4, gap: 0.07, steps: 2 },
+  { misfits: 8, gap: 0.09, steps: 4 },
+  { misfits: Infinity, gap: 0.12, steps: 6.25 },
 ]
-/** Seconds before a change of song in which the next one is no longer turned down: there is no time to get another. */
-const NO_TIME = 60
 /** Songs in a row that could not be played. One is a broken song; two, something else is broken. */
 const STRIKES = 2
 
@@ -52,6 +50,8 @@ export class Radio {
   /** The song of the person's whose tempo it follows, and those it has turned down for it. */
   private follows = ''
   private misfits = 0
+  /** One that does not go with the person's song, kept in case nothing better comes in time. */
+  private readonly spare = signal('')
   private strikes = 0
   private rest = REST.least
   private alarm: ReturnType<typeof setTimeout> | undefined
@@ -68,7 +68,7 @@ export class Radio {
       if (!this.on.value || !this.able.value || !booth.playing.value) return 0
       const songs = booth.songs.value
       const coming = songs.slice(songs.findIndex((s) => s.id === booth.leading.value) + 1)
-      return AHEAD - coming.filter((s) => booth.hearing.value.get(s.id)?.state !== 'failed').length
+      return AHEAD - coming.filter((s) => s.id !== this.spare.value && booth.hearing.value.get(s.id)?.state !== 'failed').length
     })
     effect(() => {
       if (this.lacking.value > 0) queueMicrotask(() => void this.bring())
@@ -82,6 +82,7 @@ export class Radio {
     this.pool = []
     this.follows = ''
     this.misfits = 0
+    this.spare.value = ''
     for (const memory of [this.brought, this.asked, this.proven]) memory.clear()
     clearTimeout(this.alarm)
     this.alarm = undefined
@@ -159,48 +160,85 @@ export class Radio {
     return songs.filter((s) => size(s) && !inSet.has(s.id) && !this.brought.has(s.id) && s.offers.some((o) => o.mixable))
   }
 
-  /** Takes out of the set what it brought and could not be played: nobody chose it, so nobody has to hear about it. */
+  /**
+   * Takes out of the set what it brought and is no use: nobody chose it, so nobody has to hear about it. What could play
+   * but does not go with the person's song stays as a spare until there is something better: with nothing ready when a song
+   * runs out, there is no mix at all.
+   */
   private judge(): void {
     const { booth } = this
     for (const { id } of booth.songs.value) {
       if (!booth.fillers.value.has(id)) continue
       const h = booth.hearing.value.get(id)
-      if (h?.state === 'ready' && !this.proven.has(id)) {
-        this.calm()
-        if (this.meets(h.analysis)) this.proven.add(id)
-        else if (booth.canMove(id)) queueMicrotask(() => this.turnDown(id))
-      }
       if (h?.state === 'failed' && booth.canMove(id)) queueMicrotask(() => this.discard(id, h))
+      // A glimpse is enough to see that it would be a cut, and saves most of the work.
+      if (h?.state === 'listening' && h.glimpse && !this.meets(h.glimpse.bpm) && booth.canMove(id)) queueMicrotask(() => this.turnDown(id))
+      if (h?.state !== 'ready' || this.proven.has(id) || this.spare.peek() === id) continue
+      this.calm()
+      if (this.goes(h.analysis)) this.prove(id)
+      else if (booth.canMove(id)) queueMicrotask(() => this.keepOrNot(id, h.analysis))
     }
   }
 
+  private prove(id: string): void {
+    this.proven.add(id)
+    this.misfits = 0
+    const spare = this.spare.peek()
+    queueMicrotask(() => {
+      if (spare && this.booth.canMove(spare)) this.booth.remove(spare)
+      this.spare.value = ''
+    })
+  }
+
+  /** One that does not go: it is only worth something if there is nothing else, and it is the least bad. */
+  private keepOrNot(id: string, song: Analysis): void {
+    const { booth } = this
+    if (this.proven.has(id) || this.spare.peek() === id || !booth.songs.peek().some((s) => s.id === id)) return
+    const better = booth.songs.peek().some((s) => this.proven.has(s.id) && booth.canMove(s.id))
+    if (better || !booth.canMove(id)) return this.turnDown(id)
+    const spare = this.spare.peek()
+    const last = booth.analysisOf(spare)
+    const lead = booth.analysisOf(booth.leading.peek() ?? '')
+    this.follow()
+    if (last && booth.canMove(spare)) {
+      if (lead && misfit(lead, last) <= misfit(lead, song)) return this.turnDown(id)
+      booth.remove(spare)
+    }
+    this.misfits++
+    this.spare.value = id
+  }
+
+  /** What it is looking for changes with what the person chooses. */
+  private follow(): void {
+    const own = this.choice()?.id ?? ''
+    if (own !== this.follows) [this.follows, this.misfits] = [own, 0]
+  }
+
+  private own(): Analysis | null {
+    return this.booth.analysisOf(this.choice()?.id ?? '')
+  }
+
+  /** Whether there is any way of mixing a song at that tempo with the one the person chose. */
+  private meets(bpm: number): boolean {
+    const own = this.own()
+    return !own || tempoGap(own.grid.bpm, bpm) <= MAX_BEND * 0.9
+  }
+
   /** Whether a song goes with the one the person chose. */
-  private meets(song: Analysis): boolean {
-    const own = this.booth.analysisOf(this.choice()?.id ?? '')
+  private goes(song: Analysis): boolean {
+    const own = this.own()
     if (!own) return true
-    const asks = MEETS.find((m) => this.misfits < m.misfits)
-    return !asks || (tempoGap(own.grid.bpm, song.grid.bpm) <= asks.gap && keySteps(own.key, song.key) <= asks.steps)
+    const asks = GOES.find((m) => this.misfits < m.misfits) ?? GOES.at(-1)!
+    return tempoGap(own.grid.bpm, song.grid.bpm) <= asks.gap && keySteps(own.key, song.key) <= asks.steps
   }
 
   /** A good song for another moment. */
   private turnDown(id: string): void {
     const { booth } = this
-    if (this.proven.has(id) || !booth.hearing.peek().has(id) || !booth.canMove(id)) return
-    const own = this.choice()?.id ?? ''
-    if (own !== this.follows) [this.follows, this.misfits] = [own, 0]
-    const { nextIn, id: playing } = booth.now.peek()
-    const coming = booth.songs.peek()
-    const next = coming[coming.findIndex((s) => s.id === playing) + 1]?.id
-    if (
-      next === id &&
-      nextIn !== null &&
-      nextIn < NO_TIME &&
-      !coming.some((s) => s.id !== id && this.proven.has(s.id) && booth.canMove(s.id))
-    ) {
-      this.proven.add(id)
-      return
-    }
+    if (this.proven.has(id) || !booth.songs.peek().some((s) => s.id === id) || !booth.canMove(id)) return
+    this.follow()
     this.misfits++
+    booth.diary.write(`Devuelto: ${booth.diary.name(id)}, no va con ${booth.diary.name(this.follows)}`)
     booth.remove(id)
   }
 

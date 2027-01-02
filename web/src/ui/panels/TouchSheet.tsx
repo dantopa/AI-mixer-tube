@@ -13,6 +13,16 @@ const STAYS: [number, string][] = [
   [Infinity, 'Enteros'],
 ]
 
+/** What he did and why, to paste wherever it is needed. */
+async function copy(booth: Booth) {
+  try {
+    await navigator.clipboard.writeText(`${versions()}\n${booth.diary.text}`)
+    booth.notice.value = 'Bitácora copiada'
+  } catch {
+    booth.notice.value = 'Este navegador no me dejó copiarla'
+  }
+}
+
 export function TouchSheet({ booth }: { booth: Booth }) {
   const { stay, style } = booth.taste.value
   return (
@@ -57,6 +67,9 @@ export function TouchSheet({ booth }: { booth: Booth }) {
           }}
         >
           <Icon name="close" /> Vaciar el enganchado
+        </button>
+        <button type="button" onClick={() => void copy(booth)}>
+          <Icon name="share" /> Copiar la bitácora del DJ
         </button>
       </div>
       <p class="version">{versions()}</p>

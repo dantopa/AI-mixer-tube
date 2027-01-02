@@ -4,9 +4,9 @@ import { describeBars, type Bars } from './bars.ts'
 import { trackBeats, type BeatNet } from './beatNet.ts'
 import { decodeGrid } from './grid.ts'
 import { bandLevels, LEVEL_RATE, loudness, type Levels } from './levels.ts'
-import { logMel } from './mel.ts'
+import { logMel, MEL_BANDS } from './mel.ts'
 import { findPhrases, type Phrases } from './phrases.ts'
-import { hitCurve, percentile, refineGrid, type Grid } from './refine.ts'
+import { hitCurve, median, percentile, refineGrid, type Grid } from './refine.ts'
 import { chroma, findKey, type Key } from './tonality.ts'
 import { findVoice, type Voice, type VoiceNet } from './voice.ts'
 
@@ -105,7 +105,17 @@ export interface AnalysisWatcher {
   wave?(wave: Uint8Array<ArrayBuffer>): void
   /** The samples are not looked at any more: what takes longest is still to come, and works from what has been written down. */
   samplesDone?(): void
+  /** Its tempo and key, more or less, long before the rest: enough to know that it is not worth going on. */
+  glimpse?(glimpse: Glimpse): void
 }
+
+export interface Glimpse {
+  bpm: number
+  key: Key | null
+}
+
+/** Chunks of the middle of a song looked at for a glimpse of it: half a minute. */
+const GLIMPSE = 2
 
 export interface Nets {
   beats: BeatNet
@@ -127,6 +137,15 @@ export async function analyze(pcm: Pcm, nets: Nets, watcher: AnalysisWatcher = {
   const notes = chroma(mono)
   watcher.samplesDone?.()
   onProgress?.('beats', 0)
+  if (watcher.glimpse && mel.frames > 4 * GLIMPSE * CHUNK) {
+    const from = Math.floor(mel.frames * 0.45) - CHUNK
+    const middle = { frames: GLIMPSE * CHUNK, data: mel.data.subarray(from * MEL_BANDS, (from + GLIMPSE * CHUNK) * MEL_BANDS) }
+    const seen = decodeGrid(await trackBeats(nets.beats, middle, CHUNK))
+    if (seen && seen.beats.length > 16) {
+      const gaps = Array.from(seen.beats.subarray(1), (t, i) => t - seen.beats[i])
+      watcher.glimpse({ bpm: 60 / median(gaps), key: findKey(notes) })
+    }
+  }
   const logits = await trackBeats(nets.beats, mel, CHUNK, (share) => onProgress?.('beats', share))
   const raw = decodeGrid(logits)
   if (!raw || raw.beats.length < 32) throw new NoBeatError()

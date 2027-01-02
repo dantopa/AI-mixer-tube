@@ -1,5 +1,5 @@
 import { batch, computed, effect, signal, type ReadonlySignal } from '@preact/signals'
-import { ANALYSIS_VERSION, beatless, type Analysis } from '../core/analysis/analyze.ts'
+import { ANALYSIS_VERSION, beatless, type Analysis, type Glimpse } from '../core/analysis/analyze.ts'
 import { SAMPLE_RATE } from '../core/audio.ts'
 import { pairKey, type Taste, type Wish } from '../core/mix/director.ts'
 import { sameChange } from '../core/mix/edit.ts'
@@ -12,7 +12,8 @@ import { Output } from '../platform/audio/output.ts'
 import { Drawer } from '../platform/storage/drawer.ts'
 import type { FromDj, PlannedSet, ToDj } from '../platform/workers/dj.protocol.ts'
 import type { FromEar, ToEar } from '../platform/workers/ear.protocol.ts'
-import { CannotPlay, type Library, type Source, type Tune } from './library.ts'
+import { CannotPlay, type DeckAudio, type Library, type Source, type Tune } from './library.ts'
+import { Diary } from './diary.ts'
 import { Radio } from './radio.ts'
 
 /** How far the DJ is with a song. */
@@ -20,7 +21,7 @@ export type Hearing =
   | { state: 'queued' }
   /** Bringing it from wherever it is. */
   | { state: 'opening'; share: number }
-  | { state: 'listening'; share: number; wave?: Uint8Array<ArrayBuffer> }
+  | { state: 'listening'; share: number; wave?: Uint8Array<ArrayBuffer>; glimpse?: Glimpse }
   | { state: 'ready'; analysis: Analysis }
   /** [stays]: it has played, or is playing, so it keeps its place in the set. Without it, everything after it would move. */
   | { state: 'failed'; why: Failure; detail: string; stays?: boolean }
@@ -142,6 +143,7 @@ export class Booth {
 
   readonly library: Library
   readonly radio: Radio
+  readonly diary: Diary
   private readonly dj: Worker
   /** Only while there is something to listen to: the network takes hundreds of megabytes and never gives them back. */
   private ear: Worker | null = null
@@ -158,6 +160,8 @@ export class Booth {
   private readonly order: ReadonlySignal<string[]>
   private job = 0
   private busy: { job: number; id: string; stop: AbortController; since: number } | null = null
+  /** The next song to listen to, on its way. */
+  private early: { id: string; sealed: Promise<DeckAudio>; stop: AbortController } | null = null
   /** Decoding is what takes memory: one at a time. */
   private decoding: Promise<unknown> = Promise.resolve()
   private started = false
@@ -221,6 +225,7 @@ export class Booth {
       this.tell({ type: 'order', ids })
     })
     effect(() => this.tell({ type: 'taste', taste: this.taste.value }))
+    this.diary = new Diary(this)
     this.radio = new Radio(this)
     effect(() => {
       const ids = this.songs.value.map((s) => s.id)
@@ -681,10 +686,17 @@ export class Booth {
     const i = this.songs.value.findIndex((s) => s.id === id)
     const neighbours = [this.songs.value[i - 1], this.songs.value[i + 1]].flatMap((s) => (s ? [s.id] : []))
     const request = { neighbours, signal, onProgress }
-    const sealed = await library.openForDeck(id, { ...request, audio: known }).catch((e: unknown) => {
-      if (known === undefined || signal.aborted) throw e
+    const early = this.early?.id === id && onProgress ? this.early : null
+    if (early) {
+      this.early = null
+      signal.addEventListener('abort', () => early.stop.abort(), { once: true })
+    }
+    const coming = early?.sealed ?? library.openForDeck(id, { ...request, audio: known })
+    const sealed = await coming.catch((e: unknown) => {
+      if ((known === undefined && !early) || signal.aborted) throw e
       return library.openForDeck(id, request)
     })
+    signal.throwIfAborted()
     if (sealed.notice) this.notice.value = sealed.notice
     const turn = this.decoding.then(() => {
       signal.throwIfAborted()
@@ -696,9 +708,22 @@ export class Booth {
     return { ...(await turn), audio: sealed.audio }
   }
 
-  /** Has the most urgent song listened to: what plays next comes first, whatever the order they arrived in. */
-  private async listen(): Promise<void> {
-    if (this.busy) return
+  /** Brings the song after the one being listened to meanwhile: on a phone, getting it may take as long as hearing it. */
+  private bringNext(): void {
+    const next = this.mostUrgent()
+    if (this.early && this.early.id !== next?.id) {
+      this.early.stop.abort()
+      this.early = null
+    }
+    if (!next || this.early || this.heardIn.has(next.id) || (next.seconds ?? 0) > LONGEST) return
+    const stop = new AbortController()
+    const sealed = this.library.openForDeck(next.id, { neighbours: [], signal: stop.signal })
+    sealed.catch(() => {})
+    this.early = { id: next.id, sealed, stop }
+  }
+
+  /** What plays next comes first, whatever the order they arrived in. */
+  private mostUrgent(): Tune | undefined {
     const songs = this.songs.peek()
     const near = this.settled.peek() + REACH
     const here = new Set(
@@ -711,7 +736,13 @@ export class Booth {
     const cheap = (s: Tune) => this.heardIn.has(s.id) || s.offers.some((o) => o.available && here.has(o.source))
     const due = songs.map((s, i) => this.hearing.peek().get(s.id)?.state === 'queued' && (i < near || cheap(s)))
     const lead = songs.findIndex((s) => s.id === this.now.peek().id)
-    const next = songs.find((_, i) => due[i] && i >= lead) ?? songs.find((_, i) => due[i])
+    return songs.find((_, i) => due[i] && i >= lead) ?? songs.find((_, i) => due[i])
+  }
+
+  /** Has the most urgent song listened to. */
+  private async listen(): Promise<void> {
+    if (this.busy) return
+    const next = this.mostUrgent()
     if (!next) return this.restEar()
     const { id } = next
     const busy = (this.busy = { job: ++this.job, id, stop: new AbortController(), since: performance.now() })
@@ -732,6 +763,7 @@ export class Booth {
       this.hear([[id, { state: 'listening', share: 0 }]])
       this.fresh = this.opens(id) ? { id, left: left.slice(), right: right.slice() } : null
       this.wakeEar().postMessage({ type: 'listen', job: busy.job, left, right } satisfies ToEar, [left.buffer, right.buffer])
+      this.bringNext()
     } catch (e) {
       if (!signal.aborted) this.fail(id, failure(e))
       this.done(busy.job)
@@ -806,7 +838,7 @@ export class Booth {
     const id = this.busy?.job === m.job ? this.busy.id : null
     const onDesk = id !== null && this.songs.value.some((s) => s.id === id)
     const known = id ? this.hearing.value.get(id) : undefined
-    const wave = known?.state === 'listening' ? known.wave : undefined
+    const { wave, glimpse } = known?.state === 'listening' ? known : {}
     if (id && onDesk) {
       switch (m.type) {
         case 'sketch':
@@ -814,6 +846,9 @@ export class Booth {
           break
         case 'wave':
           this.hear([[id, { state: 'listening', share: 0.05, wave: m.wave }]])
+          break
+        case 'glimpse':
+          if (known?.state === 'listening') this.hear([[id, { ...known, glimpse: m.glimpse }]])
           break
         case 'progress':
           this.hear([
@@ -830,6 +865,7 @@ export class Booth {
                         ? 0.65 + 0.3 * m.share
                         : 0.97,
                 wave,
+                glimpse,
               },
             ],
           ])

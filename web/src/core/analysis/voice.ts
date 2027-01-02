@@ -5,11 +5,11 @@ import { MEL_RATE } from './mel.ts'
  * Where somebody sings. A network made to take the voice out of a record (Spleeter, Deezer, 2019) says how much of every
  * instant is voice; what it takes out is not listened to, only weighed.
  *
- * Its picture of the sound: 4096-point Hann frames every 1024 samples of 44.1 kHz, the lower 1024 bins, 512 frames (12 s)
+ * Its picture of the sound: 4096-point Hann frames every 1024 samples of 44.1 kHz, the lower 512 bins, 512 frames (12 s)
  * at a time. On the half-rate mono the rest of the analysis uses, that is the same picture with half of everything.
  */
 export const VOICE_FRAMES = 512
-export const VOICE_BINS = 1024
+export const VOICE_BINS = 512
 const SIZE = 2048
 const HOP = 512
 /** Columns per second. */

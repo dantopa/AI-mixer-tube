@@ -81,20 +81,20 @@ export function movesOf(t: Transition, clock: MixClock): MixMoves {
   if (t.style === 'cut' || n === 0)
     return { in: { fader: curve([0, 1]) }, out: { fader: curve([0, 1, 'line', -400], [0, 0, 'line', -80]) } }
   const lead = Math.min(4, s / 2)
-  const leave = s + (n - s) / 2
+  const leave = Math.max(s, n - Math.max(t.perBar, (n - s) * 0.4))
   return {
     in: {
-      fader: curve([0, 0], [Math.max(1, s * 0.6), 1, 'power-in']),
+      fader: curve([0, 0], [Math.max(1, Math.min(t.perBar, s * 0.5)), 1, 'power-in']),
       low: curve([Math.max(0, s - 0.25), 0], [s, 1, 'smooth', -BASS_AHEAD]),
       // Its band is heard from the start; the front of the stage is still the other's.
-      mid: curve([0, 0.45], [s - lead, 0.65], [s, 1, 'smooth']),
+      mid: curve([0, 0.65], [s - lead, 0.8], [s, 1, 'smooth']),
       high: Curve.flat(1),
     },
     out: {
       fader: curve([leave, 1], [n, 0, 'power-out']),
       low: curve([Math.max(0, s - 0.5), 1], [s, 0, 'smooth', -BASS_AHEAD / 2]),
-      mid: curve([s - lead, 1], [s, 0.7, 'smooth'], [n, 0.35]),
-      high: curve([s, 1], [n, 0.4]),
+      mid: curve([s - lead, 1], [s, 0.85, 'smooth'], [leave, 0.75], [n, 0.4]),
+      high: curve([leave, 1], [n, 0.5]),
     },
   }
 }
