@@ -274,14 +274,14 @@ class Music:
             raise Trouble('rate-limited', f'{question}: a page instead of an answer', 'YouTube Music no quiso contestar. Probá en un rato')
         raise refusal or Trouble('timeout', f'{question}: no answer')
 
-    def search(self, text):
+    def search(self, text, patience=5):
         address = re.search(r'https?://\S+', text)
         if address:
             return self.open(address[0])
         # Records first and then what people upload: a lot of cumbia is only there.
         asked = [self.errands.submit(self.ask, 'search', text, filter=kind, limit=20) for kind in ('songs', 'videos')]
         # The app does not wait for long: whoever has not answered by now stays out.
-        over, _ = wait(asked, timeout=5)
+        over, _ = wait(asked, timeout=patience)
         if not any(one in over and not one.exception() for one in asked):
             raise next((one.exception() for one in over), None) or Trouble('timeout', 'search: no answer')
         records, uploads = (one.result() if one in over and not one.exception() else [] for one in asked)
@@ -869,7 +869,8 @@ def check(home, libraries, tell, spare=()):
             return False
 
     def search():
-        found = Music().search('los palmeras olvidala')['tracks']
+        # Nobody is waiting, and nothing is warm yet.
+        found = Music().search('los palmeras olvidala', patience=15)['tracks']
         if not found:
             raise Trouble('broken', 'no songs')
         videos.append(found[0]['id'])

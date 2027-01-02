@@ -286,6 +286,26 @@ describe('the app in the hands of a person', () => {
     await stage.close()
   })
 
+  it('only warns, the first time somebody goes back on Android with music on', async () => {
+    const userAgent = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Mobile Safari/537.36'
+    const { page } = await Stage.open(app.browser, app.url, { userAgent })
+    await page.getByRole('button', { name: 'Elegir temas' }).waitFor()
+    const warning = page.getByText('Atrás otra vez para salir')
+    // On a computer, Esc is what "back" is there.
+    await page.keyboard.press('Escape')
+    await page.evaluate(() => void (window.booth.playing.value = true))
+    expect(await warning.count()).toBe(0)
+    // A panel goes first, and it is not a warning what it gets.
+    await page.getByRole('button', { name: 'Buscar música' }).click()
+    await page.getByRole('dialog').waitFor()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => page.getByRole('dialog').count()).toBe(0)
+    expect(await warning.count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await warning.waitFor()
+    await page.context().close()
+  })
+
   it('lets go of a song whose turn comes while it is being dragged', async () => {
     const stage = await Stage.open(app.browser, app.url, { viewport: { width: 900, height: 900 } })
     const { page } = stage

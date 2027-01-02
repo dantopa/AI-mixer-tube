@@ -29,8 +29,8 @@ configure<ApplicationExtension> {
         minSdk = 26
         // Not 37 yet: from there on, talking to another app of the same phone may take one more permission.
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         // The phone's. For the emulator, -Pabi=x86_64.
         ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a").split(",") }
         externalNativeBuild { cmake { targets("qjs_exe"); arguments("-DCMAKE_BUILD_TYPE=Release") } }
