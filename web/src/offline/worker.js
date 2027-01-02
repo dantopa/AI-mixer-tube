@@ -32,6 +32,11 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// The page has just been opened and is not doing anything: it would rather be the new one.
+self.addEventListener('message', ({ data }) => {
+  if (data === 'now') self.skipWaiting()
+})
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)

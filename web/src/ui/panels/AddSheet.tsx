@@ -90,7 +90,7 @@ export function AddSheet({ booth, listener, text: given = '' }: { booth: Booth; 
         {f?.list && <Whole name={f.list} tunes={f.tunes} booth={booth} />}
         <ul>
           {tunes.map((t) => (
-            <Found key={t.id} tune={t} booth={booth} listener={listener} />
+            <Found key={t.id} tune={t} booth={booth} listener={listener} past={!f} />
           ))}
         </ul>
         {f && (
@@ -152,7 +152,8 @@ function Whole({ name, tunes, booth }: { name: string; tunes: Tune[]; booth: Boo
   )
 }
 
-function Found({ tune, booth, listener }: { tune: Tune; booth: Booth; listener: Listener }) {
+/** [past]: it is there because it was added once, so it can be taken away. */
+function Found({ tune, booth, listener, past }: { tune: Tune; booth: Booth; listener: Listener; past: boolean }) {
   const inSet = booth.songs.value.some((s) => s.id === tune.id)
   const mixable = tune.offers.some((o) => o.mixable)
   const available = tune.offers.some((o) => o.available)
@@ -195,6 +196,11 @@ function Found({ tune, booth, listener }: { tune: Tune; booth: Booth; listener: 
           aria-label={inSet ? `${title} ya está en el enganchado` : `Sumar ${title}`}
         >
           <Icon name={inSet ? 'check' : 'plus'} />
+        </button>
+      )}
+      {past && !inSet && (
+        <button type="button" class="take-out" aria-label={`Quitar ${title}`} onClick={() => void booth.library.forget(tune.id)}>
+          <Icon name="close" size={20} />
         </button>
       )}
     </li>

@@ -181,11 +181,18 @@ describe('on any host', () => {
       folder = two
       await page.reload()
       await page.waitForFunction(() => window.booth)
-      await page.evaluate(async () => {
-        const registration = (await navigator.serviceWorker.getRegistration())!
-        await registration.update()
-        while (!registration.waiting) await new Promise((r) => setTimeout(r, 50))
-      })
+      // With nothing going on, the new one takes its place by itself.
+      await expect
+        .poll(
+          () =>
+            page
+              .locator('script[type=module]')
+              .getAttribute('src')
+              .catch(() => ''),
+          { timeout: 20_000 },
+        )
+        .toContain(renamed)
+      await page.waitForFunction(() => window.booth)
       await page.close()
       // By the next visit the browser's own cache has expired.
       page = await context.newPage()

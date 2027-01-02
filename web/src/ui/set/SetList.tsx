@@ -160,6 +160,11 @@ function Row({ booth, song, loose }: { booth: Booth; song: Tune; loose: boolean 
         )}
       </button>
       {loose && (
+        <button type="button" class="take-out" aria-label={`Quitar ${song.title}`} onClick={() => booth.remove(song.id)}>
+          <Icon name="close" size={20} />
+        </button>
+      )}
+      {loose && (
         <button type="button" class="grip" data-grip aria-label={`Mover ${song.title}: flechas arriba y abajo`}>
           <Icon name="grip" />
         </button>

@@ -38,20 +38,23 @@ class EntryActivity : LauncherActivity() {
         scope.launch {
             // He takes a second or two. If he takes longer, Bagracho finds him later: it has more music than his.
             val he =
-                withTimeoutOrNull(8.seconds) {
+                withTimeoutOrNull(if (isNew()) 30.seconds else 8.seconds) {
                     Fisherman.state.first { it is State.Awake || it is State.Fallen }
                     // Bagracho may have met him since the last time anybody asked.
                     Fisherman.look()
                 }
             when {
                 // Opening it again would load the page again, and stop the music.
-                isBagrachoBelow() && shared() == null && (he as? State.Awake)?.toBeAdded != true -> finish()
+                isBagrachoBelow() && !isNew() && shared() == null && (he as? State.Awake)?.toBeAdded != true -> finish()
                 // Why he does not get up is said there; and Bagracho can be opened without him.
                 he is State.Fallen && !intent.hasExtra(ANYWAY) -> {
                     startActivity(Intent(this@EntryActivity, FishermanActivity::class.java))
                     finish()
                 }
-                else -> launchTwa()
+                else -> {
+                    launchTwa()
+                    memory(this@EntryActivity).edit { putInt("opened", BuildConfig.VERSION_CODE) }
+                }
             }
         }
     }
@@ -61,6 +64,9 @@ class EntryActivity : LauncherActivity() {
         getSystemService(ActivityManager::class.java).appTasks.mapNotNull { it.taskInfo }.any { task ->
             task.numActivities > 0 && task.baseActivity?.let { it.packageName != packageName } == true
         }
+
+    /** Whether this version of the app has yet to open Bagracho: then the page is brought up to date too. */
+    private fun isNew() = memory(this).getInt("opened", 0) != BuildConfig.VERSION_CODE
 
     private fun shared(): String? = intent.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)
 
@@ -74,12 +80,14 @@ class EntryActivity : LauncherActivity() {
     override fun getLaunchingUrl(): Uri {
         val shared = shared()
         val he = Fisherman.state.value as? State.Awake
+        val address = Fisherman.address(this)
         return when {
             shared != null -> Uri.parse(BuildConfig.PAGE).buildUpon().path("/").appendQueryParameter("text", shared).build()
             // That page brings Bagracho up to date first: the copy the browser keeps may not know about these links.
-            he?.toBeAdded == true -> Uri.parse("${BuildConfig.PAGE}/sumar.html#sumar=${Uri.encode(he.plugin)}")
+            he?.toBeAdded == true -> Uri.parse("${BuildConfig.PAGE}/sumar.html#sumar=${Uri.encode(he.plugin)}&app=${BuildConfig.VERSION_NAME}")
+            address != null && isNew() -> Uri.parse("${BuildConfig.PAGE}/sumar.html#sumar=${Uri.encode(address)}&falta=1&app=${BuildConfig.VERSION_NAME}")
             // The page may have lost him, and only he knows his address: it asks for him again just in that case.
-            he != null -> Uri.parse("${BuildConfig.PAGE}/#sumar=${Uri.encode(he.plugin)}&falta=1")
+            address != null -> Uri.parse("${BuildConfig.PAGE}/#sumar=${Uri.encode(address)}&falta=1&app=${BuildConfig.VERSION_NAME}")
             else -> Uri.parse("${BuildConfig.PAGE}/")
         }
     }

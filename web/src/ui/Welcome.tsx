@@ -1,4 +1,5 @@
 import type { Booth } from '../app/booth.ts'
+import { versions } from './version.ts'
 import { Icon } from './bits/Icon.tsx'
 import face from './brand/face.svg'
 import left from './brand/whisker-left.svg'
@@ -56,6 +57,7 @@ export function Welcome({ booth }: { booth: Booth }) {
           </button>
         )}
       </div>
+      <p class="version">{versions()}</p>
     </main>
   )
 }

@@ -1,5 +1,6 @@
 import { isLink, type Library } from '../app/library.ts'
 import { open, type Open } from './sheets.ts'
+import { noteApp } from './version.ts'
 
 /**
  * What the app was opened for, when it was not just to open it. `#sumar=<address>` is a program that wants to be one of its
@@ -25,6 +26,7 @@ export function attendErrands(library: Library): void {
   const here = () => {
     // Out of the address bar: loading the page again is not asking for it again.
     const asked = new URLSearchParams(location.hash.slice(1))
+    noteApp(asked)
     const known = asked.has('falta') && library.sources().some((s) => s.address === asked.get('sumar'))
     if (known || attend(location.href)) history.replaceState(null, '', new URL('./', document.baseURI))
   }

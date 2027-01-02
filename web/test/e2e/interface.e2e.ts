@@ -286,6 +286,30 @@ describe('the app in the hands of a person', () => {
     await stage.close()
   })
 
+  it('takes one song out of the list in a tap', async () => {
+    const { page, ...stage } = await Stage.open(app.browser, app.url, { viewport: { width: 360, height: 800 }, deviceScaleFactor: 2 }).then(
+      (s) => ({
+        page: s.page,
+        choose: s.choose.bind(s),
+      }),
+    )
+    await stage.choose(files)
+    await page
+      .getByRole('button', { name: /^Quitar / })
+      .first()
+      .waitFor()
+    const before = await page.evaluate(() => window.booth.songs.value.length)
+    await page.locator('.songs').scrollIntoViewIfNeeded()
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+    await page
+      .getByRole('button', { name: /^Quitar / })
+      .first()
+      .click()
+    await expect.poll(() => page.evaluate(() => window.booth.songs.value.length)).toBe(before - 1)
+    await page.context().close()
+  })
+
   it('only warns, the first time somebody goes back on Android with music on', async () => {
     const userAgent = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Mobile Safari/537.36'
     const { page } = await Stage.open(app.browser, app.url, { userAgent })

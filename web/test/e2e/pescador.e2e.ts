@@ -92,7 +92,7 @@ describe('the fisherman', () => {
     const page = await add()
     const open = async () => {
       await page.goto('about:blank')
-      await page.goto(`${app.url}#sumar=${encodeURIComponent(pond.address)}&falta=1`)
+      await page.goto(`${app.url}#sumar=${encodeURIComponent(pond.address)}&falta=1&app=9.9`)
       await page.waitForFunction(() => window.booth && location.hash === '')
     }
     await open()
@@ -102,6 +102,7 @@ describe('the fisherman', () => {
     await page.waitForTimeout(1000)
     await open()
     await page.getByRole('heading', { name: 'Una fuente nueva' }).waitFor()
+    await page.getByText(/^Página \d+\.\d+\.\d+, app 9\.9$/).waitFor()
   })
 
   it('asks for permission, says what it wants, and is added in two taps', async () => {

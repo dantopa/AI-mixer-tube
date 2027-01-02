@@ -654,6 +654,24 @@ svg {
   }
 }
 
+.take-out {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 48px;
+  opacity: 0.6;
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
+.version {
+  margin-block-start: 24px;
+  text-align: center;
+  font-size: 0.85rem;
+  opacity: 0.6;
+}
 .grip {
   display: grid;
   place-items: center;

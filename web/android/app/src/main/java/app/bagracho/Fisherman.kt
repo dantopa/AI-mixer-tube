@@ -89,6 +89,13 @@ object Fisherman {
             }
         }
 
+    /** The address of his plugin, which is known before he is up: his key is the same every day. Null until he has one. */
+    fun address(context: Context): String? =
+        runCatching { File(context.filesDir, "pescador/llave").readText().trim() }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { "http://127.0.0.1:$PORT/$it/plugin.json" }
+
     fun wake(context: Context) {
         scope.launch {
             if (_state.value is State.Awake) return@launch

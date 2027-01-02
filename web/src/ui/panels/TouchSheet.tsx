@@ -3,6 +3,7 @@ import { STYLES, type Style } from '../../core/mix/transition.ts'
 import { Icon } from '../bits/Icon.tsx'
 import { Sheet } from '../bits/Sheet.tsx'
 import { close, open } from '../sheets.ts'
+import { versions } from '../version.ts'
 import { STYLE_NAMES, STYLE_TELLS } from '../words.ts'
 
 const STAYS: [number, string][] = [
@@ -58,6 +59,7 @@ export function TouchSheet({ booth }: { booth: Booth }) {
           <Icon name="close" /> Vaciar el enganchado
         </button>
       </div>
+      <p class="version">{versions()}</p>
     </Sheet>
   )
 }

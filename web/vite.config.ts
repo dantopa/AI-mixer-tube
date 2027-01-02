@@ -41,6 +41,7 @@ function examplePlugin(folder: string): Plugin {
 const MODEL_INSIDE = process.env.MODEL_INSIDE === '1'
 
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) },
   // The build runs from any folder of any site.
   base: './',
   build: {
