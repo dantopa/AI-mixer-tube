@@ -58,6 +58,10 @@ describe('the sound in a real browser', () => {
     }))
     const set = compileSet(known.songs as { id: string; analysis: Analysis }[], known.transitions as Transition[])
 
+    // A song that has just arrived is mixed from its floats while it is packed in 16 bits, and the stretching tells them apart
+    // (under -55 dB). Here both sides have to read the packed one: it is asked for, given a moment, and mixed again.
+    await page.evaluate(() => window.booth.hearChange(window.booth.changes.value[0], 2))
+    await page.waitForTimeout(2500)
     await stage.record()
     await page.evaluate(() => window.booth.hearChange(window.booth.changes.value[0], 2))
     await page.evaluate(() => window.booth.play())

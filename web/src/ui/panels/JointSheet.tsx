@@ -42,7 +42,8 @@ export function JointSheet({ booth, from, to }: { booth: Booth; from: string; to
   const { fixed } = booth.now.value
   // The song that leaves cannot do it before it has finished coming in.
   const landed = landsAt(plan.transitions[index - 1], out)
-  const leaves = (next: Transition) => plan.spans[index].alone + (beatTime(out, next.outBeat) - landed) * SAMPLE_RATE
+  // Three seconds less: what it may gain on its way back to its own speed.
+  const leaves = (next: Transition) => plan.spans[index].alone + (beatTime(out, next.outBeat) - landed - 3) * SAMPLE_RATE
   // What is already in the mix only changes if it is played again.
   const again = (next?: Transition) =>
     listening.value || index < fixed || (next && leaves(next) < booth.fixedUntil()) ? LEAD_IN : undefined

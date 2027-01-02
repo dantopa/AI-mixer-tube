@@ -49,11 +49,15 @@ export function beatAt(a: Analysis, time: number): number {
   return lo + (time - b[lo]) / (b[lo + 1] - b[lo])
 }
 
+/** Beats of a mix's clock the incoming song takes to go back to its own speed, once it is alone: about 40 seconds. */
+const HOMEWARD = 64
+
 /**
  * Lays a list of songs and the changes between them on one timeline.
  *
- * During a mix both songs follow one clock whose tempo slides from the outgoing song's to the incoming one's. So each song
- * plays alone at exactly its own speed, untouched, and is bent the most when it is the least heard.
+ * The dance does not change speed while two songs play: both follow the tempo of the one that was already on. The new one
+ * goes back to its own little by little once it is alone, and from there on it plays untouched. If its turn to leave comes
+ * before it is back, the next mix holds the speed it has by then: there is never a step.
  */
 export function compileSet(songs: SetSong[], transitions: Transition[]): CompiledSet {
   const clips: Clip[] = []
@@ -62,6 +66,8 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
   /** Set frame and source frame from which the current song runs alone. */
   let alone = 0
   let source = 0
+  /** How much longer than its own the beats of the current song are when it is left alone, and in how many it gets over it. */
+  let held = { stretch: 1, beats: 0 }
   let entry: { segments: Segment[]; knobs: Partial<Knobs>; start: number } = { segments: [], knobs: {}, start: 0 }
 
   songs.forEach((song, i) => {
@@ -73,30 +79,37 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
     let echo: Clip['echo']
     let leaves: number
     const enters = entry.start
+    const until = t ? Math.round(frames(beatTime(analysis, t.outBeat))) : Math.round(frames(analysis.duration))
+    const road = homeward(analysis, alone, source, until, held)
+    segments.push(...road.segments)
 
     if (!t) {
-      end = alone + Math.round(frames(analysis.duration)) - source
+      end = road.at
       leaves = end
-      segments.push({ at: alone, length: end - alone, from: source, span: end - alone })
       spans.push({ enters, alone, leaves, ends: end })
     } else {
       const next = songs[i + 1].analysis
       const outAt = (b: number) => frames(beatTime(analysis, t.outBeat + b * t.outStep))
       const inAt = (b: number) => frames(beatTime(next, t.inBeat + b * t.inStep) + t.nudge)
-      const begins = alone + Math.round(outAt(0)) - source
-      const clock = slide(t.beats, begins, outAt, inAt)
+      const begins = road.at
+      const clock = steady(t.beats, begins, road.stretch, outAt)
       clocks.push(clock)
       const moves = movesOf(t, clock)
       leaves = begins
-      if (begins > alone) segments.push({ at: alone, length: begins - alone, from: source, span: begins - alone })
-      for (const [from, to, src] of outPattern(t))
-        segments.push({
-          at: clock.frame(from),
-          length: clock.frame(to) - clock.frame(from),
-          from: outAt(src),
-          span: outAt(src + to - from) - outAt(src),
-        })
-      end = Math.round(clock.frame(t.beats))
+      const last = Math.round(clock.frame(t.beats))
+      if (road.stretch === 1 && t.style !== 'roll') {
+        // At its own speed it is still a copy, in one piece and on whole frames.
+        if (last > begins) segments.push({ at: begins, length: last - begins, from: until, span: last - begins })
+      } else {
+        for (const [from, to, src] of outPattern(t))
+          segments.push({
+            at: clock.frame(from),
+            length: clock.frame(to) - clock.frame(from),
+            from: outAt(src),
+            span: outAt(src + to - from) - outAt(src),
+          })
+      }
+      end = last
       knobs = { ...joined(entry.knobs, moves.out, begins) }
       echo = moves.echo
       spans.push({ enters, alone, leaves, ends: end })
@@ -109,6 +122,10 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
         own.push({ at: clock.frame(b), length: clock.frame(b + 1) - clock.frame(b), from: inAt(b), span: inAt(b + 1) - inAt(b) })
       alone = end
       source = Math.round(inAt(t.beats))
+      held =
+        t.beats === 0
+          ? { stretch: 1, beats: 0 }
+          : { stretch: (clock.frame(t.beats) - clock.frame(0)) / (inAt(t.beats) - inAt(0)), beats: HOMEWARD * t.inStep }
       entry = { segments: own, knobs: moves.in, start: begins - pickup }
     }
 
@@ -118,18 +135,43 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
   return { timeline: { clips, length }, spans, clocks }
 }
 
-/** One clock for both songs: beat by beat, the length goes from the outgoing song's to the incoming one's. */
-function slide(beats: number, begins: number, outAt: (b: number) => number, inAt: (b: number) => number): MixClock {
-  if (beats === 0) return new MixClock(Float64Array.of(begins, begins + outAt(0) - outAt(-1)))
-  const at = new Float64Array(beats + 1)
-  at[0] = begins
-  for (let b = 0; b < beats; b++) {
-    const x = beats === 1 ? 0.5 : b / (beats - 1)
-    const w = x * x * (3 - 2 * x)
-    const a = outAt(b + 1) - outAt(b)
-    const c = inAt(b + 1) - inAt(b)
-    at[b + 1] = at[b] + a ** (1 - w) * c ** w
+/** A song alone, from source frame [from] to [until]: first the way back to its own speed, beat by beat, then as it is. */
+function homeward(a: Analysis, at: number, from: number, until: number, held: { stretch: number; beats: number }) {
+  const segments: Segment[] = []
+  let stretch = 1
+  if (held.beats > 0 && Math.abs(held.stretch - 1) > 1e-4) {
+    const first = beatAt(a, from / SAMPLE_RATE)
+    for (let b = 0; b < held.beats; b++) {
+      const x = (b + 0.5) / held.beats
+      stretch = held.stretch ** (1 - x * x * (3 - 2 * x))
+      if (from >= until) return { segments, at: Math.round(at), stretch }
+      const to = Math.min(until, frames(beatTime(a, first + b + 1)))
+      if (to <= from) continue
+      segments.push({ at, length: (to - from) * stretch, from, span: to - from })
+      at += (to - from) * stretch
+      from = to
+    }
+    stretch = 1
+    // Whole frames from here on: what plays at its own speed is copied as it is.
+    const last = segments.at(-1)
+    if (last) {
+      last.length = Math.round(at) - last.at
+      last.span = Math.round(from) - last.from
+    }
+    at = Math.round(at)
+    from = Math.round(from)
   }
+  if (until > from) {
+    segments.push({ at, length: until - from, from, span: until - from })
+    at += until - from
+  }
+  return { segments, at, stretch }
+}
+
+/** One clock for both songs: the beats of the one that was on, as long as it was playing them. */
+function steady(beats: number, begins: number, stretch: number, outAt: (b: number) => number): MixClock {
+  if (beats === 0) return new MixClock(Float64Array.of(begins, begins + (outAt(0) - outAt(-1)) * stretch))
+  const at = Float64Array.from({ length: beats + 1 }, (_, b) => begins + (outAt(b) - outAt(0)) * stretch)
   at[beats] = Math.round(at[beats])
   return new MixClock(at)
 }

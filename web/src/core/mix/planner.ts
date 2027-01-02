@@ -53,7 +53,7 @@ export interface Plan {
 }
 
 /** Tempos farther apart than this are not bent to meet: the change is a cut. */
-export const MAX_BEND = 0.1
+export const MAX_BEND = 0.14
 
 /** Weights of the three bands in how loud a bar feels. */
 const FEEL = [0.55, 1, 0.8]
@@ -181,10 +181,11 @@ const SHAPES: MixShape[] = [
   { style: 'blend', before: 4, after: 4, taste: 0.05 },
   { style: 'blend', before: 4, after: 2, taste: -0.02 },
   { style: 'blend', before: 2, after: 2, taste: -0.12 },
-  { style: 'wash', before: 4, after: 4, taste: -0.05 },
-  { style: 'wash', before: 2, after: 4, taste: -0.08 },
-  { style: 'drop', before: 2, after: 0, taste: -0.12 },
-  { style: 'roll', before: 2, after: 0, taste: -0.16 },
+  { style: 'wash', before: 4, after: 4, taste: -0.15 },
+  { style: 'wash', before: 2, after: 4, taste: -0.2 },
+  // Tricks: the two songs are hardly heard together, and that is what people come for.
+  { style: 'drop', before: 2, after: 0, taste: -0.4 },
+  { style: 'roll', before: 2, after: 0, taste: -0.45 },
   // It stops the groove: only when nothing else is possible, or on request.
   { style: 'echo', before: 0, after: 0, taste: -1 },
 ]
@@ -275,7 +276,7 @@ function draft(
   if (sa < out.bars) score += 0.15 * Math.min(1, Math.max(0, before - average(out.drive, sa, sa + 8)))
 
   if (beats > 0) {
-    score -= 6 * Math.max(0, bend - 0.03) + 1.2 * bend
+    score -= 3 * Math.max(0, bend - 0.04) + 1.2 * bend
     // A mix should last long enough to be one, and not so long that it becomes a third song.
     const seconds = beats * tempoOut
     if (shape.after > 0) score -= 0.03 * Math.max(0, 9 - seconds) + 0.015 * Math.max(0, seconds - 26)

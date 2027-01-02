@@ -4,7 +4,7 @@ import { tempoGap } from './planner.ts'
 
 /** Tempo gap a crowd does not notice, and the one where the songs can still be bent to meet. */
 const EASY = 0.03
-const LIMIT = 0.09
+const LIMIT = 0.13
 
 /**
  * What it costs to go from one song to the next, before looking at the music in detail: mostly the tempo, then the key,

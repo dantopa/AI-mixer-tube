@@ -48,11 +48,11 @@ página ──── cabina (src/app) ──── fuentes (src/sources)
 | **Redoble** | El último compás se repite cada vez más cortito                                           |
 | **Eco**     | Corta y queda resonando. Es la salida cuando los tempos no se encuentran                  |
 
-Durante un enganche el tempo va del de un tema al del otro. Cada tema suena solo a su velocidad, copiado muestra por muestra, y se estira más cuanto menos se escucha.
+Mientras suenan dos temas, el ritmo no se mueve: manda el del que ya estaba. El nuevo vuelve de a poco a su velocidad cuando queda solo, en unos 40 segundos, y desde ahí suena copiado muestra por muestra. Hasta un 14 % de diferencia se estira; más que eso es un corte con eco.
 
 ### Que no pare
 
-Con música sonando y menos de tres temas por delante, la radio (`src/app/radio.ts`) sale a buscar parecidos al último que eligió la persona. Los trae alguna fuente que sepa; hoy, la única es [el pescador](plugins/youtube/README.md), que trae YouTube Music desde el propio aparato. Lo que elige la persona siempre va antes que lo que trajo la radio, lo que no se pudo mezclar se va sin molestar, y si la fuente no contesta, vuelve a probar cada vez más espaciado.
+Con música sonando y menos de tres temas por delante, la radio (`src/app/radio.ts`) sale a buscar parecidos al último que eligió la persona. Los trae alguna fuente que sepa; hoy, la única es [el pescador](plugins/youtube/README.md), que trae YouTube Music desde el propio aparato. Lo que elige la persona siempre va antes que lo que trajo la radio, lo que no se pudo mezclar se va sin molestar, y si la fuente no contesta, vuelve a probar cada vez más espaciado. Parecido no quiere decir del mismo ritmo: los que no se pueden enganchar con el que eligió la persona los devuelve y busca otro, y afloja recién después de diez.
 
 Una lista larga no se trae de golpe: se bajan y se escuchan los 8 temas que siguen en un teléfono, 24 en una computadora. Los archivos propios se escuchan todos, porque no gastan datos y conocerlos mejora el orden.
 

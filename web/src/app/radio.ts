@@ -1,4 +1,5 @@
 import { computed, effect, signal, type ReadonlySignal } from '@preact/signals'
+import { MAX_BEND, tempoGap } from '../core/mix/planner.ts'
 import { worthRetrying, type Booth, type Hearing } from './booth.ts'
 import type { Tune } from './library.ts'
 
@@ -11,6 +12,17 @@ const AHEAD = 3
 const SIZES = { least: 60, most: 600 }
 /** Milliseconds before asking again when it did not work. Twice as long every time in a row, up to ten minutes. */
 const REST = { least: 20_000, most: 600_000 }
+/**
+ * How far from the tempo of the person's song one it brings may be: two songs that do not meet are a cut, not a mix, and
+ * who knows songs that are alike says nothing about their tempo. It looks for the good ones first; after that many that
+ * were not, it asks for less, and in the end the music matters more than the mix.
+ */
+const MEETS: { misfits: number; gap: number }[] = [
+  { misfits: 10, gap: 0.07 },
+  { misfits: 18, gap: MAX_BEND },
+]
+/** Seconds before a change of song in which the next one is no longer turned down: there is no time to get another. */
+const NO_TIME = 60
 /** Songs in a row that could not be played. One is a broken song; two, something else is broken. */
 const STRIKES = 2
 
@@ -34,6 +46,9 @@ export class Radio {
   private search: AbortController | null = null
   /** What it brought that turned out well. */
   private readonly proven = new Set<string>()
+  /** The song of the person's whose tempo it follows, and those it has turned down for it. */
+  private follows = ''
+  private misfits = 0
   private strikes = 0
   private rest = REST.least
   private alarm: ReturnType<typeof setTimeout> | undefined
@@ -62,6 +77,8 @@ export class Radio {
   reset(): void {
     this.search?.abort()
     this.pool = []
+    this.follows = ''
+    this.misfits = 0
     for (const memory of [this.brought, this.asked, this.proven]) memory.clear()
     clearTimeout(this.alarm)
     this.alarm = undefined
@@ -146,11 +163,42 @@ export class Radio {
       if (!booth.fillers.value.has(id)) continue
       const h = booth.hearing.value.get(id)
       if (h?.state === 'ready' && !this.proven.has(id)) {
-        this.proven.add(id)
         this.calm()
+        if (this.meets(h.analysis.grid.bpm)) this.proven.add(id)
+        else if (booth.canMove(id)) queueMicrotask(() => this.turnDown(id))
       }
       if (h?.state === 'failed' && booth.canMove(id)) queueMicrotask(() => this.discard(id, h))
     }
+  }
+
+  /** Whether a song at that tempo can be danced into from the one the person chose. */
+  private meets(bpm: number): boolean {
+    const own = this.booth.analysisOf(this.choice()?.id ?? '')
+    if (!own) return true
+    const asks = MEETS.find((m) => this.misfits < m.misfits)
+    return !asks || tempoGap(own.grid.bpm, bpm) <= asks.gap
+  }
+
+  /** A good song for another moment. */
+  private turnDown(id: string): void {
+    const { booth } = this
+    if (this.proven.has(id) || !booth.hearing.peek().has(id) || !booth.canMove(id)) return
+    const own = this.choice()?.id ?? ''
+    if (own !== this.follows) [this.follows, this.misfits] = [own, 0]
+    const { nextIn, id: playing } = booth.now.peek()
+    const coming = booth.songs.peek()
+    const next = coming[coming.findIndex((s) => s.id === playing) + 1]?.id
+    if (
+      next === id &&
+      nextIn !== null &&
+      nextIn < NO_TIME &&
+      !coming.some((s) => s.id !== id && this.proven.has(s.id) && booth.canMove(s.id))
+    ) {
+      this.proven.add(id)
+      return
+    }
+    this.misfits++
+    booth.remove(id)
   }
 
   private discard(id: string, { why, detail }: Extract<Hearing, { state: 'failed' }>): void {

@@ -128,6 +128,19 @@ describe('the radio', () => {
     expect(set()).not.toContain(gone)
   })
 
+  it('only keeps songs that can be danced into from the one the person chose, and takes what there is if none can', async () => {
+    await tuneIn()
+    const { booth, shelf } = venue
+    booth.taste.value = { stay: Infinity }
+    for (let i = 1; i <= 4; i++) venue.song(`far${i}`, { bpm: 124, seed: i, style: 'house', arrangement: SHORT })
+    shelf.radio = () => ['far1', 'like1', 'far2', 'far3', 'like2', 'far4', 'like3']
+    await booth.play()
+    await venue.until(() => booth.plan.value?.songs.length === 4, 30)
+    expect(new Set(set())).toEqual(new Set(['mine', 'like1', 'like2', 'like3']))
+    expect(booth.plan.value!.transitions.every((t) => t.beats > 0)).toBe(true)
+    expect(booth.notice.value).toBeNull()
+  })
+
   it('says it once when nothing works, tries now and then, and goes on as soon as it can', async () => {
     await tuneIn()
     const { booth, shelf } = venue

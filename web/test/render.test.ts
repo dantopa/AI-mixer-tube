@@ -122,7 +122,7 @@ describe('rendering a set', () => {
     expect(Math.max(...off) * 1000).toBeLessThan(3)
   })
 
-  it('goes from one tempo to the other without a step', () => {
+  it('holds the tempo while two songs play, and then goes back to the new one without a step', () => {
     const set = compileSet(
       [
         { id: 'a', analysis: aa },
@@ -131,13 +131,37 @@ describe('rendering a set', () => {
       [mix()],
     )
     const at = set.clocks[0].at
-    const bpm = Array.from(at.subarray(1), (x, i) => (60 * SR) / (x - at[i]))
+    for (let i = 1; i < at.length; i++) expect((60 * SR) / (at[i] - at[i - 1])).toBeCloseTo(91, 1)
+    const { segments, end } = set.timeline.clips[1]
+    const alone = segments.filter((x) => x.at >= set.spans[1].alone)
+    const bpm = alone.map((x) => (96 * x.span) / x.length)
     expect(bpm[0]).toBeCloseTo(91, 1)
-    expect(bpm[bpm.length - 1]).toBeCloseTo(96, 1)
-    for (let i = 1; i < bpm.length; i++) {
-      expect(bpm[i]).toBeGreaterThanOrEqual(bpm[i - 1] - 0.01)
-      expect(bpm[i] - bpm[i - 1]).toBeLessThan(0.4)
-    }
+    for (let i = 1; i < bpm.length; i++) expect(Math.abs(bpm[i] - bpm[i - 1])).toBeLessThan(0.25)
+    // Untouched from there on: copied sample by sample.
+    const last = alone.at(-1)!
+    expect(last.span).toBe(last.length)
+    expect(Number.isInteger(last.at) && Number.isInteger(last.from)).toBe(true)
+    segments.forEach((x, k) => {
+      const next = segments[k + 1]
+      expect(x.at + x.length).toBeCloseTo(next ? next.at : end, 3)
+      if (next) expect(Math.abs(x.from + x.span - next.from)).toBeLessThan(1)
+    })
+  })
+
+  it('goes on at the speed it has when a song leaves before it is back to its own', () => {
+    const set = compileSet(
+      [
+        { id: 'a', analysis: aa },
+        { id: 'b', analysis: bb },
+        { id: 'c', analysis: aa },
+      ],
+      [mix(), mix({ outBeat: 48, beats: 16, swap: 8 })],
+    )
+    const own = set.timeline.clips[1].segments.filter((x) => x.at >= set.spans[1].alone && x.at < set.spans[1].leaves)
+    const speed = own.at(-1)!.span / own.at(-1)!.length
+    expect(speed).toBeLessThan(0.99)
+    const { at } = set.clocks[1]
+    expect((60 * SR) / (at[1] - at[0]) / 96).toBeCloseTo(speed, 2)
   })
 
   for (const style of STYLES) {
