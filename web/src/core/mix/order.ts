@@ -1,6 +1,6 @@
 import type { Analysis } from '../analysis/analyze.ts'
 import type { Key } from '../analysis/tonality.ts'
-import { tempoGap } from './planner.ts'
+import { MAX_BEND, plan, tempoGap } from './planner.ts'
 
 /** Tempo gap a crowd does not notice, and the one where the songs can still be bent to meet. */
 const EASY = 0.03
@@ -15,7 +15,23 @@ export function stepCost(a: Analysis, b: Analysis): number {
   const tempo = gap <= EASY ? gap * 3 : gap <= LIMIT ? 0.09 + (gap - EASY) * 9 : 1.5 + gap * 2
   const slower = b.grid.bpm < a.grid.bpm * 0.985 && gap > 0.015 ? 0.06 : 0
   const punch = Math.min(0.15, Math.abs(a.loudness - b.loudness) * 0.01)
-  return tempo + slower + 0.09 * keySteps(a.key, b.key) + punch
+  return tempo + slower + 0.16 * keySteps(a.key, b.key) + punch
+}
+
+const tried = new WeakMap<Analysis, WeakMap<Analysis, number>>()
+
+/** What is wrong with the best mix there is between two songs, 0 (nothing) to 2, tried on paper. Remembered. */
+export function misfit(a: Analysis, b: Analysis): number {
+  let known = tried.get(a)
+  if (!known) tried.set(a, (known = new WeakMap()))
+  let cost = known.get(b)
+  if (cost === undefined) {
+    const far = a.beatless || b.beatless || tempoGap(a.grid.bpm, b.grid.bpm) > MAX_BEND
+    const lead = Math.min(30, a.duration / 4)
+    cost = far ? 2 : Math.min(2, Math.max(0, 1 - plan({ out: a, in: b, enteredAt: 0, freeFrom: lead, stay: 120 }).score))
+    known.set(b, cost)
+  }
+  return cost
 }
 
 /** Steps between two keys on the DJ's wheel, 0..6; relative major and minor count as one place, unsure keys as half a step. */

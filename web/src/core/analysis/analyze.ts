@@ -8,9 +8,10 @@ import { logMel } from './mel.ts'
 import { findPhrases, type Phrases } from './phrases.ts'
 import { hitCurve, percentile, refineGrid, type Grid } from './refine.ts'
 import { chroma, findKey, type Key } from './tonality.ts'
+import { findVoice, type Voice, type VoiceNet } from './voice.ts'
 
 /** Bump when a change makes stored analyses worth recomputing. */
-export const ANALYSIS_VERSION = 1
+export const ANALYSIS_VERSION = 2
 
 /** Everything the DJ knows about a song. Plain data: it is stored as is and crosses threads as is. */
 export interface Analysis {
@@ -29,6 +30,8 @@ export interface Analysis {
   bars: Bars
   phrases: Phrases
   key: Key | null
+  /** Who sings when; null when it could not be found out. */
+  voice: Voice | null
   /** Strength of the audible hits, [LEVEL_RATE] columns per second. */
   hits: Uint8Array<ArrayBuffer>
   /** For drawing: bass, middle and top levels, interleaved, [WAVE_RATE] columns per second, 0..255. */
@@ -40,7 +43,7 @@ export const WAVE_RATE = LEVEL_RATE / 2
 /** Frames per network run. Half of what it was trained on: twice as fast, and measured equal on the corpus. */
 const CHUNK = 750
 
-export type AnalysisStep = 'listening' | 'beats' | 'structure'
+export type AnalysisStep = 'listening' | 'beats' | 'voice' | 'structure'
 
 export class NoBeatError extends Error {
   constructor() {
@@ -81,6 +84,7 @@ export function sketch(pcm: Pcm): Analysis {
     },
     phrases: { position: new Uint8Array(0), change: new Float32Array(0), certainty: 0, blockCertainty: 0 },
     key: null,
+    voice: null,
     hits: new Uint8Array(0),
     wave: new Uint8Array(0),
   }
@@ -103,7 +107,12 @@ export interface AnalysisWatcher {
   samplesDone?(): void
 }
 
-export async function analyze(pcm: Pcm, net: BeatNet, watcher: AnalysisWatcher = {}): Promise<Analysis> {
+export interface Nets {
+  beats: BeatNet
+  voice: VoiceNet
+}
+
+export async function analyze(pcm: Pcm, nets: Nets, watcher: AnalysisWatcher = {}): Promise<Analysis> {
   const onProgress = watcher.progress?.bind(watcher)
   const duration = pcm.left.length / SAMPLE_RATE
   onProgress?.('listening', 0)
@@ -118,10 +127,12 @@ export async function analyze(pcm: Pcm, net: BeatNet, watcher: AnalysisWatcher =
   const notes = chroma(mono)
   watcher.samplesDone?.()
   onProgress?.('beats', 0)
-  const logits = await trackBeats(net, mel, CHUNK, (share) => onProgress?.('beats', share))
-  onProgress?.('structure', 0)
+  const logits = await trackBeats(nets.beats, mel, CHUNK, (share) => onProgress?.('beats', share))
   const raw = decodeGrid(logits)
   if (!raw || raw.beats.length < 32) throw new NoBeatError()
+  onProgress?.('voice', 0)
+  const voice = await findVoice(nets.voice, mono, (share) => onProgress?.('voice', share))
+  onProgress?.('structure', 0)
   const grid = refineGrid(raw, levels, duration)
   const bars = describeBars(grid, levels, notes, mel)
   return {
@@ -133,6 +144,7 @@ export async function analyze(pcm: Pcm, net: BeatNet, watcher: AnalysisWatcher =
     bars,
     phrases: findPhrases(bars),
     key: findKey(notes),
+    voice,
     hits: hitCurve(levels),
     wave,
   }

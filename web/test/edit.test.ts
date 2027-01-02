@@ -37,19 +37,15 @@ describe('changes made by hand', () => {
   })
 
   it('change length and style around the same change of hands', () => {
-    for (const t of [
-      reshape(base, 2, 8),
-      reshape(base, 8, 8),
-      restyle(base, 'wash'),
-      restyle(base, 'drop'),
-      restyle(base, 'roll'),
-      restyle(base, 'echo'),
-      restyle(restyle(base, 'echo'), 'blend'),
-    ])
+    for (const t of [reshape(base, 2, 8), reshape(base, 8, 8), restyle(base, 'cut'), restyle(restyle(base, 'cut'), 'blend')])
       expect(hands(t)).toEqual(hands(base))
     expect(shapeOf(reshape(base, 2, 8))).toEqual({ before: 2, after: 8 })
-    expect(shapeOf(restyle(base, 'drop'))).toEqual({ before: 2, after: 0 })
-    expect(shapeOf(restyle(reshape(base, 8, 4), 'wash'))).toEqual({ before: 8, after: 4 })
+    expect(shapeOf(restyle(base, 'cut'))).toEqual({ before: 0, after: 0 })
+    // A loop lasts as long as it is needed, and stays where it was.
+    const round = { ...base, loop: -2 * base.perBar }
+    expect(reshape(round, 4, 8).loop).toBe(round.loop)
+    expect(reshape(round, 1, 8).loop).toBeUndefined()
+    expect(moveOut(round, 1, analysisOf(song)).loop).toBeUndefined()
   })
 
   describe('in a set', () => {

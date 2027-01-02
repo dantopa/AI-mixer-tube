@@ -1,16 +1,18 @@
 import type { Analysis } from '../analysis/analyze.ts'
 import { CLASH, clash, intervals, type IntervalVector } from '../analysis/tonality.ts'
 import { bandGains } from '../engine/timeline.ts'
+import { sungBetween } from '../analysis/voice.ts'
 import { beatAt, beatTime, levelOf } from './set.ts'
-import { MixClock, movesOf, type Style, type Transition } from './transition.ts'
+import { looped, MixClock, movesOf, type Style, type Transition } from './transition.ts'
 
 /**
- * Decides where and how one song gives way to the next.
+ * Decides where one song gives way to the next, so that it seems to be one song all along.
  *
- * It thinks the way a DJ does: a change of song is a moment, not a stretch. It looks for the bar of each song on which the
- * new one should take over (both on a phrase line, the new one arriving with its bass, the old one having said its piece)
- * and only then for how much of each side can overlap around it. Every combination is tried on paper: bar by bar, with the
- * real knob curves, how loud would it be, who has the bass, do the two harmonies fight, do two leads talk at once.
+ * What people follow is the voice. So there is always one at most: while the old song sings, the new one plays under it;
+ * when it stops, and its band plays on, the two bands play together; and where its voice would have come back, in time, comes
+ * that of the new one. It looks for the bar of each song on which that can happen, on a phrase line of both, and for how
+ * much of each side can overlap around it. Every combination is tried on paper: bar by bar, with the real knob curves, how
+ * loud would it be, who has the bass, do the two harmonies fight. No effects: only rhythm, key and moment.
  */
 export interface PlanRequest {
   out: Analysis
@@ -27,8 +29,6 @@ export interface PlanRequest {
   enteredAt: number
   /** Only this style, or the DJ's choice. */
   style?: Style
-  /** The last styles used, newest first: a DJ does not repeat a trick. */
-  recent?: Style[]
 }
 
 /** What the plan is made of, for the interface to tell and for tests to check. */
@@ -44,6 +44,10 @@ export interface PlanFacts {
   bump: number
   /** Share of the mix with no bass from anyone. */
   bassless: number
+  /** Bars in which two people would sing at once. */
+  voices: number
+  /** The voice of the new song comes in where the hands change. */
+  sungIn: boolean
 }
 
 export interface Plan {
@@ -69,6 +73,10 @@ interface Side {
   drive: Float64Array
   /** Harmony of each bar (and of each pair of bars); null where there is none. */
   harmony: [(IntervalVector | null)[], (IntervalVector | null)[]]
+  /** Share of each bar with somebody singing. */
+  sings: Float64Array
+  /** Stretches of song sung without a rest worth the name, in bars (fractional). */
+  verses: { from: number; to: number }[]
 }
 
 export function plan(request: PlanRequest): Plan {
@@ -85,16 +93,18 @@ export function candidates(request: PlanRequest, count = 6): Plan[] {
   const latestIn = Math.min(Math.floor(inc.bars * 0.5), 48 * inStep)
   const drafts: Draft[] = []
   for (let sa = firstOut; sa <= out.bars; sa++) {
-    const lineOut = line(out.a, sa)
+    const lineOut = line(out, sa)
     if (lineOut < 0.3) continue
     for (let sb = 0; sb <= latestIn; sb++) {
-      const lineIn = sb === 0 ? 0.8 : line(inc.a, sb)
+      const lineIn = sb === 0 ? 0.8 : line(inc, sb)
       if (lineIn < 0.3) continue
       const phrase = Math.min(lineOut, lineIn)
+      if (request.style === 'cut') continue
       for (const shape of SHAPES) {
-        if (request.style && shape.style !== request.style) continue
-        const d = draft(request, out, inc, outStep, inStep, sa, sb, shape, phrase, firstOut)
-        if (d) drafts.push(d)
+        for (const loop of loops(out, sa, shape, outStep)) {
+          const d = draft(request, out, inc, outStep, inStep, sa, sb, { ...shape, loop }, phrase, firstOut)
+          if (d) drafts.push(d)
+        }
       }
     }
   }
@@ -142,21 +152,19 @@ export function assess(outgoing: Analysis, incoming: Analysis, t: Transition): P
   const facts: PlanFacts = {
     tempoChange: tempoOut / tempoIn - 1,
     harmonyClash: 0,
-    onPhrase: Math.min(line(outgoing, sa), sb === 0 ? 0.8 : line(incoming, sb)) >= 0.8,
+    onPhrase: Math.min(line(out, sa), sb === 0 ? 0.8 : line(inc, sb)) >= 0.8,
     hole: 0,
     bump: 0,
     bassless: 0,
+    ...NO_VOICES,
   }
-  if (t.beats >= perBar)
-    simulate(
-      out,
-      inc,
-      t,
-      { style: t.style, before: Math.round(t.swap / perBar), after: Math.round((t.beats - t.swap) / perBar), taste: 0 },
-      sa,
-      sb,
-      facts,
-    )
+  const before = Math.round(t.swap / perBar)
+  const after = Math.round((t.beats - t.swap) / perBar)
+  const shape = { before, after, taste: 0, loop: Math.round((t.loop ?? 0) / perBar) }
+  const heard = voices(out, inc, t.outStep, t.inStep, sa, sb, shape, 0)
+  facts.voices = heard.together
+  facts.sungIn = heard.sungIn
+  if (t.beats >= perBar) simulate(out, inc, t, shape, sa, sb, facts)
   return facts
 }
 
@@ -168,27 +176,38 @@ function nearest(x: ArrayLike<number>, value: number): number {
 
 /** Bars of overlap before and after the change of hands. */
 interface MixShape {
-  style: Style
   before: number
   after: number
   /** How much this DJ likes it, all else being equal. */
   taste: number
+  /** As in [Transition.loop], in bars; 0 = the outgoing song goes on. */
+  loop: number
 }
 
-const SHAPES: MixShape[] = [
-  { style: 'blend', before: 8, after: 8, taste: 0.05 },
-  { style: 'blend', before: 8, after: 4, taste: 0.05 },
-  { style: 'blend', before: 4, after: 4, taste: 0.05 },
-  { style: 'blend', before: 4, after: 2, taste: -0.02 },
-  { style: 'blend', before: 2, after: 2, taste: -0.12 },
-  { style: 'wash', before: 4, after: 4, taste: -0.15 },
-  { style: 'wash', before: 2, after: 4, taste: -0.2 },
-  // Tricks: the two songs are hardly heard together, and that is what people come for.
-  { style: 'drop', before: 2, after: 0, taste: -0.4 },
-  { style: 'roll', before: 2, after: 0, taste: -0.45 },
-  // It stops the groove: only when nothing else is possible, or on request.
-  { style: 'echo', before: 0, after: 0, taste: -1 },
+const SHAPES: Omit<MixShape, 'loop'>[] = [
+  { before: 8, after: 8, taste: 0.05 },
+  { before: 4, after: 8, taste: 0.05 },
+  { before: 8, after: 4, taste: 0.05 },
+  { before: 4, after: 4, taste: 0.05 },
+  { before: 2, after: 8, taste: 0 },
+  { before: 8, after: 2, taste: 0 },
+  { before: 2, after: 4, taste: -0.02 },
+  { before: 4, after: 2, taste: -0.02 },
+  { before: 2, after: 2, taste: -0.12 },
 ]
+
+/**
+ * The one trick of a good DJ: when the band of the old song plays alone for less than the mix needs, those bars go round
+ * again, and its voice does not come back over the new one's.
+ */
+function loops(out: Side, sa: number, { before, after }: Omit<MixShape, 'loop'>, step: 1 | 2): number[] {
+  const quiet = (from: number, to: number) => average(out.sings, sa + from * step, sa + to * step) < 0.1
+  if (sa >= out.bars || quiet(0, after)) return [0]
+  const ahead = [4, 2].find((bars) => bars < after && quiet(0, bars))
+  if (ahead) return [0, ahead]
+  const behind = [4, 2].find((bars) => bars <= before && quiet(-bars, 0))
+  return behind ? [0, -behind] : [0]
+}
 
 /** A mix worth trying: everything that can be said without simulating it. */
 interface Draft {
@@ -201,7 +220,16 @@ interface Draft {
   score: number
   tempoChange: number
   onPhrase: boolean
+  heard: Heard
 }
+
+interface Heard {
+  score: number
+  together: number
+  sungIn: boolean
+}
+
+const NO_VOICES = { voices: 0, sungIn: false }
 
 function draft(
   q: PlanRequest,
@@ -216,9 +244,9 @@ function draft(
   firstOut: number,
 ): Draft | null {
   const perBar = out.a.grid.beatsPerBar
-  if (shape.style !== 'echo' && inc.a.grid.beatsPerBar !== perBar) return null
+  if (inc.a.grid.beatsPerBar !== perBar) return null
   const fromOut = sa - shape.before * outStep
-  const toOut = sa + shape.after * outStep
+  const toOut = sa + (shape.loop ? Math.max(0, shape.loop) : shape.after) * outStep
   const fromIn = sb - shape.before * inStep
   const toIn = sb + shape.after * inStep
   if (fromOut < firstOut || toOut > out.bars || fromIn < 0 || toIn + 16 > inc.bars) return null
@@ -227,7 +255,7 @@ function draft(
 
   const beats = (shape.before + shape.after) * perBar
   const transition: Transition = {
-    style: shape.style,
+    style: 'blend',
     outBeat: out.a.bars.beat[fromOut],
     inBeat: inc.a.bars.beat[fromIn],
     beats,
@@ -236,31 +264,34 @@ function draft(
     outStep,
     inStep,
     nudge: 0,
+    ...(shape.loop !== 0 && { loop: shape.loop * perBar }),
   }
 
   // The tempos where the two actually meet, not the songs' averages: bands speed up, and some records change tempo halfway.
-  const tempoOut = beatLength(out.a, transition.outBeat, beats * outStep) * outStep
+  const played = (shape.before + (shape.loop ? Math.max(0, shape.loop) : shape.after)) * perBar * outStep
+  const tempoOut = beatLength(out.a, transition.outBeat, played) * outStep
   const tempoIn = beatLength(inc.a, transition.inBeat, beats * inStep) * inStep
   const tempoChange = tempoOut / tempoIn - 1
   const bend = Math.abs(tempoChange)
-  if (beats > 0) {
-    if (bend > MAX_BEND) return null
-    if (!even(out.a, transition.outBeat, beats * outStep) || !even(inc.a, transition.inBeat, beats * inStep)) return null
-  }
+  if (bend > MAX_BEND) return null
+  // Where a song seems to change to another tempo, it is more likely that its beats were counted wrong.
+  const strays = (length: number, a: Analysis) => Math.abs(Math.log((length * a.grid.bpm) / 60)) > 0.12
+  if (strays(tempoOut / outStep, out.a) || strays(tempoIn / inStep, inc.a)) return null
+  if (!even(out.a, transition.outBeat, played) || !even(inc.a, transition.inBeat, beats * inStep)) return null
 
   let score = shape.taste + 0.9 * phrase
-  const recent = q.recent ?? []
-  recent.slice(0, 4).forEach((s, i) => {
-    if (s === shape.style && s !== 'blend') score -= 0.3 / (i + 1)
-  })
+  const entered = barAt(out.a, q.enteredAt)
+  const heard = voices(out, inc, outStep, inStep, sa, sb, shape, entered)
+  score += heard.score
+  if (shape.loop !== 0) score -= 0.3
 
   // How long the outgoing song has been on, against how long it should be.
   const leaves = q.out.bars.start[Math.min(sa, out.bars)]
-  const played = leaves - q.enteredAt
+  const stayed = leaves - q.enteredAt
   const available = q.out.duration - q.enteredAt
   const wish = Math.min(q.stay, available * 0.93)
-  const off = (played - wish) / Math.max(30, wish)
-  score -= off < 0 ? 1.6 * off * off + 0.35 * -off : 0.7 * off * off + 0.2 * off
+  const off = (stayed - wish) / Math.max(30, wish)
+  score -= off < 0 ? 1.2 * off * off + 0.25 * -off : 0.7 * off * off + 0.2 * off
 
   // What the crowd does not get to hear of the new song.
   const skipped = inc.a.bars.start[fromIn] / inc.a.duration
@@ -275,19 +306,26 @@ function draft(
   // The exit: leaving when the song was winding down anyway.
   if (sa < out.bars) score += 0.15 * Math.min(1, Math.max(0, before - average(out.drive, sa, sa + 8)))
 
-  if (beats > 0) {
-    score -= 3 * Math.max(0, bend - 0.04) + 1.2 * bend
-    // A mix should last long enough to be one, and not so long that it becomes a third song.
-    const seconds = beats * tempoOut
-    if (shape.after > 0) score -= 0.03 * Math.max(0, 9 - seconds) + 0.015 * Math.max(0, seconds - 26)
-  }
-  return { transition, shape, sa, sb, moment: `${sa}/${sb}`, score, tempoChange, onPhrase: phrase >= 0.8 }
+  score -= 3 * Math.max(0, bend - 0.04) + 1.2 * bend
+  // A mix should last long enough to be one, and not so long that it becomes a third song.
+  const seconds = beats * tempoOut
+  score -= 0.03 * Math.max(0, 12 - seconds) + 0.015 * Math.max(0, seconds - 32)
+  return { transition, shape, sa, sb, moment: `${sa}/${sb}`, score, tempoChange, onPhrase: phrase >= 0.8, heard }
 }
 
 function tryOut(out: Side, inc: Side, d: Draft): Plan {
-  const facts: PlanFacts = { tempoChange: d.tempoChange, harmonyClash: 0, onPhrase: d.onPhrase, hole: 0, bump: 0, bassless: 0 }
+  const facts: PlanFacts = {
+    tempoChange: d.tempoChange,
+    harmonyClash: 0,
+    onPhrase: d.onPhrase,
+    hole: 0,
+    bump: 0,
+    bassless: 0,
+    voices: d.heard.together,
+    sungIn: d.heard.sungIn,
+  }
   if (d.transition.beats > 0) simulate(out, inc, d.transition, d.shape, d.sa, d.sb, facts)
-  const cost = 0.09 * Math.max(0, facts.hole - 2.5) + 0.05 * Math.max(0, facts.bump - 2.5) + 0.7 * facts.bassless + 0.6 * facts.harmonyClash
+  const cost = 0.09 * Math.max(0, facts.hole - 2.5) + 0.05 * Math.max(0, facts.bump - 2.5) + 0.7 * facts.bassless + 1.1 * facts.harmonyClash
   return { transition: d.transition, score: d.score - cost, facts }
 }
 
@@ -304,7 +342,7 @@ function simulate(out: Side, inc: Side, t: Transition, shape: MixShape, sa: numb
   let clashes = 0
   let weight = 0
   for (let bar = -shape.before; bar < shape.after; bar++) {
-    const barOut = sa + bar * t.outStep
+    const barOut = sa + (bar < 0 ? bar : looped(bar, shape.loop)) * t.outStep
     const barIn = sb + bar * t.inStep
     const chordClash = clash(out.harmony[t.outStep - 1][barOut] ?? null, inc.harmony[t.inStep - 1][barIn] ?? null)
     for (let q = 0; q < 4; q++) {
@@ -331,11 +369,73 @@ function simulate(out: Side, inc: Side, t: Transition, shape: MixShape, sa: numb
       // Two harmonies only fight while both can be heard.
       const together = Math.sqrt(mids[0] * mids[1]) / (0.5 * (out.usual[1] + inc.usual[1]))
       clashes += together * Math.min(1, Math.max(0, (chordClash - CLASH.fine) / (CLASH.bad - CLASH.fine)))
-      weight += 0.35
+      weight += 0.5
     }
   }
   facts.bassless = bassless / points
   facts.harmonyClash = Math.min(1, clashes / weight)
+}
+
+/** Bars of rest after which a voice coming in is an entrance, and not the next line of the same verse. */
+const REST = 1.75
+/** How long before its bar a voice may come in (most do), and how late, in bars. */
+const PICKUP = 0.8
+const LATE = 1.1
+const startsOn = (from: number, bar: number) => from > bar - PICKUP && from < bar + LATE
+
+/** Who sings in a song, in its own bars. */
+function singing(a: Analysis): Pick<Side, 'sings' | 'verses'> {
+  const n = a.bars.count
+  const voice = a.voice ?? new Float64Array(0)
+  const { start } = a.bars
+  const place = (time: number) => {
+    let i = 0
+    while (i + 1 < n && start[i + 1] <= time) i++
+    return n === 0 ? 0 : i + (time - start[i]) / (start[i + 1] - start[i])
+  }
+  const verses: Side['verses'] = []
+  for (let i = 0; i < voice.length; i += 2) {
+    const [from, to] = [place(voice[i]), place(voice[i + 1])]
+    const last = verses.at(-1)
+    if (last && from - last.to < REST) last.to = to
+    else verses.push({ from, to })
+  }
+  return { verses, sings: Float64Array.from({ length: n }, (_, i) => sungBetween(voice, start[i], start[i + 1])) }
+}
+
+/**
+ * How well the two voices take turns. Before the hands change the floor belongs to the voice of the old song, and after it
+ * to that of the new one. The best is when the new one starts to sing right there, where the old one would have come back.
+ */
+function voices(out: Side, inc: Side, outStep: 1 | 2, inStep: 1 | 2, sa: number, sb: number, shape: MixShape, entered: number): Heard {
+  let score = 0
+  let together = 0
+  for (let bar = -shape.before; bar < shape.after; bar++) {
+    const a = averageOf(out.sings, sa + (bar < 0 ? bar : looped(bar, shape.loop)) * outStep, outStep)
+    const b = averageOf(inc.sings, sb + bar * inStep, inStep)
+    const both = Math.min(a, b)
+    together += both
+    score -= 0.45 * both + 0.25 * (bar < 0 ? b : a)
+  }
+  // Coming in with the new one halfway through a line.
+  const fromIn = sb - shape.before * inStep
+  if (inc.verses.some((v) => v.from < fromIn - PICKUP && v.to > fromIn + 1)) score -= 0.5
+
+  const entrance = inc.verses.find((v) => v.from > sb - PICKUP)
+  const wait = entrance ? Math.max(0, entrance.from - sb) / inStep : 0
+  const said = out.verses.filter((v) => v.from < sa - PICKUP)
+  const last = said.at(-1)
+  const quiet = last ? Math.max(0, sa - last.to) / outStep : 0
+  // The bands can play on by themselves, but somebody has to sing at some point.
+  score -= Math.min(0.6, 0.05 * Math.max(0, quiet + wait - 4))
+  const sungIn = entrance !== undefined && startsOn(entrance.from, sb)
+  if (sungIn) score += 0.4
+  else if (entrance && wait <= 16 && Math.abs(wait - 4 * Math.round(wait / 4)) < 0.8) score += 0.15
+  const comesBack = out.verses.find((v) => v.from > sa - PICKUP)
+  if (entrance && comesBack && Math.abs((comesBack.from - sa) / outStep - wait) < 1) score += 0.2
+  // It came to sing something.
+  if (out.verses.length > 0 && !said.some((v) => v.to > entered + 4)) score -= 0.4
+  return { score, together, sungIn }
 }
 
 const sides = new WeakMap<Analysis, Side>()
@@ -353,17 +453,19 @@ function side(a: Analysis): Side {
     return 0.45 * band(0, 14) + 0.35 * band(1, 14) + 0.2 * band(2, 16)
   })
   const harmony = [1, 2].map((count) => Array.from({ length: n }, (_, i) => chord(a, i, count))) as Side['harmony']
-  const made = { a, bars: n, power, usual, drive, harmony }
+  const made = { a, bars: n, power, usual, drive, harmony, ...singing(a) }
   sides.set(a, made)
   return made
 }
 
 /** 1 on the first bar of a 16-bar block, a bit less on its half, little on a 4-bar line, nothing elsewhere. */
-function line(a: Analysis, bar: number): number {
+function line({ a, verses }: Side, bar: number): number {
   const p = a.phrases
   if (bar >= a.bars.count) return 0.8
   const pos = p.position[bar]
   if (pos === 0) return 1
+  // Nothing says more clearly that something starts than somebody starting to sing.
+  if (verses.some((v) => startsOn(v.from, bar))) return 0.9
   if (pos === 8) return 0.9
   // Where the lines are a guess, a 4-bar line may as well be the real one.
   return pos % 4 === 0 ? (p.certainty >= 3 ? 0.4 : 0.6) : 0
@@ -395,7 +497,7 @@ function fallback(q: PlanRequest, outStep: 1 | 2, inStep: 1 | 2): Plan {
   const outBeat = !q.atOnce && beatTime(q.out, last) >= from ? last : Math.ceil(beatAt(q.out, from))
   return {
     transition: {
-      style: 'echo',
+      style: 'cut',
       outBeat,
       inBeat: q.in.bars.beat[0],
       beats: 0,
@@ -406,7 +508,15 @@ function fallback(q: PlanRequest, outStep: 1 | 2, inStep: 1 | 2): Plan {
       nudge: 0,
     },
     score: -9,
-    facts: { tempoChange: q.in.grid.bpm / q.out.grid.bpm - 1, harmonyClash: 0, onPhrase: false, hole: 0, bump: 0, bassless: 0 },
+    facts: {
+      tempoChange: q.in.grid.bpm / q.out.grid.bpm - 1,
+      harmonyClash: 0,
+      onPhrase: false,
+      hole: 0,
+      bump: 0,
+      bassless: 0,
+      ...NO_VOICES,
+    },
   }
 }
 

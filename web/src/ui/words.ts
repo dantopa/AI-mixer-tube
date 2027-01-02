@@ -5,19 +5,13 @@ import type { Style } from '../core/mix/transition.ts'
 /** Everything the app says, in one place and in one voice. */
 
 export const STYLE_NAMES: Record<Style, string> = {
-  blend: 'Fundido',
-  wash: 'Marea',
-  drop: 'Caída',
-  roll: 'Redoble',
-  echo: 'Eco',
+  blend: 'Enganchados',
+  cut: 'Corte en el uno',
 }
 
 export const STYLE_TELLS: Record<Style, string> = {
-  blend: 'El nuevo entra despacito y los bajos cambian de mano en el uno.',
-  wash: 'El que se va sube por el filtro y el nuevo lo tapa como la marea.',
-  drop: 'Se vacía el último compás y el nuevo cae entero en el uno.',
-  roll: 'El último compás repite cada vez más cortito y explota el nuevo.',
-  echo: 'Corta seco, queda resonando y arranca el nuevo.',
+  blend: 'Suenan los dos juntos, y donde volvería la voz del que se va entra la del nuevo.',
+  cut: 'Termina uno y arranca el otro, sin sonar juntos.',
 }
 
 /** 3:07, 1:02:09. */

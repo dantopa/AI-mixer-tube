@@ -1,6 +1,6 @@
 import type { Analysis } from '../analysis/analyze.ts'
 import { beatTime } from './set.ts'
-import type { Style, Transition } from './transition.ts'
+import { STYLES, type Style, type Transition } from './transition.ts'
 
 /**
  * Changes made by hand to a change of song. The moment that matters is the bar where the songs change hands: length and
@@ -14,7 +14,7 @@ export function shapeOf(t: Transition): { before: number; after: number } {
 
 /** The outgoing song leaves [bars] later (or earlier, when negative) in its own music. */
 export function moveOut(t: Transition, bars: number, out: Analysis): Transition {
-  return { ...t, outBeat: t.outBeat + beatsTo(out, t.outBeat + t.swap * t.outStep, bars * t.outStep), nudge: 0 }
+  return { ...t, outBeat: t.outBeat + beatsTo(out, t.outBeat + t.swap * t.outStep, bars * t.outStep), nudge: 0, loop: undefined }
 }
 
 /** The incoming song comes in from [bars] later in its own music. */
@@ -40,17 +40,16 @@ export function reshape(t: Transition, before: number, after: number): Transitio
     inBeat: t.inBeat + by * t.inStep,
     beats: (before + after) * t.perBar,
     swap: before * t.perBar,
+    loop: t.loop && t.loop < after * t.perBar && -t.loop <= before * t.perBar ? t.loop : undefined,
   }
 }
 
-/** What each trick needs around the change of hands, when it comes from another one. */
-const USUAL: Record<Style, [before: number, after: number]> = { blend: [4, 4], wash: [4, 4], drop: [2, 0], roll: [2, 0], echo: [0, 0] }
+/** Bars around the change of hands, when it comes from the other style. */
+const USUAL: Record<Style, [before: number, after: number]> = { blend: [4, 4], cut: [0, 0] }
 
 export function restyle(t: Transition, style: Style): Transition {
   if (style === t.style) return t
-  const long = (s: Style) => s === 'blend' || s === 'wash'
-  const shape = shapeOf(t)
-  const [before, after] = long(style) && long(t.style) ? [shape.before, shape.after] : USUAL[style]
+  const [before, after] = USUAL[style]
   return { ...reshape(t, before, after), style }
 }
 
@@ -62,10 +61,17 @@ export const landsAt = (t: Transition | undefined, song: Analysis) => (t ? beatT
  * song left to play.
  */
 export function possible(t: Transition, out: Analysis, into: Analysis, from = 0): boolean {
+  // A change kept from another version, done in a way that is no more.
+  if (!STYLES.includes(t.style)) return false
   if (t.beats < 0 || t.swap < 0 || t.swap > t.beats) return false
   // To go together they have to count the same, and to have something to count.
   if (t.beats > 0 && (out.beatless || into.beatless || out.grid.beatsPerBar !== into.grid.beatsPerBar)) return false
-  if (t.outBeat < 0 || beatTime(out, t.outBeat) < from - 0.05 || t.outBeat + t.beats * t.outStep > out.grid.beats.length) return false
+  if (
+    t.outBeat < 0 ||
+    beatTime(out, t.outBeat) < from - 0.05 ||
+    t.outBeat + (t.loop ? t.swap + Math.max(0, t.loop) : t.beats) * t.outStep > out.grid.beats.length
+  )
+    return false
   const lands = t.inBeat + t.beats * t.inStep
   return t.inBeat >= 0 && lands < into.grid.beats.length && beatTime(into, lands) < into.duration - 15
 }
@@ -78,6 +84,7 @@ export function sameChange(a: Transition, b: Transition): boolean {
     a.inBeat === b.inBeat &&
     a.beats === b.beats &&
     a.swap === b.swap &&
+    a.loop === b.loop &&
     a.nudge === b.nudge
   )
 }

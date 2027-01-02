@@ -1,10 +1,12 @@
 import * as ort from 'onnxruntime-web/wasm'
 import glueUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url'
 import runtimeUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
-import modelUrl from '../../../models/beats.onnx?url'
+import beatsUrl from '../../../models/beats.onnx?url'
+import voiceUrl from '../../../models/voice.onnx?url'
 import { analyze, NoBeatError, sketch } from '../../core/analysis/analyze.ts'
 import type { BeatNet } from '../../core/analysis/beatNet.ts'
 import { MEL_BANDS } from '../../core/analysis/mel.ts'
+import { VOICE_BINS, VOICE_FRAMES, type VoiceNet } from '../../core/analysis/voice.ts'
 import { giveBack } from '../memory.ts'
 import type { FromEar, ToEar } from './ear.protocol.ts'
 
@@ -22,40 +24,47 @@ ort.env.wasm.wasmPaths = { wasm: runtimeUrl, mjs: glueUrl }
 // More threads need a cross-origin isolated page; where there is none, ONNX Runtime falls back to one by itself.
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency ?? 2) - 1)) : 1
 
-let session: Promise<ort.InferenceSession> | null = null
+const sessions = new Map<string, Promise<ort.InferenceSession>>()
 
-/** Opens the network the first time it is needed. If it could not be fetched, the next song tries again. */
-function network(): Promise<ort.InferenceSession> {
+/** Opens a network the first time it is needed. If it could not be fetched, the next song tries again. */
+function network(url: string): Promise<ort.InferenceSession> {
+  let session = sessions.get(url)
   if (!session) {
-    const opening = open()
-    opening.catch(() => (session = null))
-    session = opening
+    session = weights(url).then((w) => ort.InferenceSession.create(w, { executionProviders: ['wasm'] }))
+    session.catch(() => sessions.delete(url))
+    sessions.set(url, session)
   }
   return session
 }
 
-async function open(): Promise<ort.InferenceSession> {
-  return ort.InferenceSession.create(await weights(), { executionProviders: ['wasm'] })
-}
-
-async function weights(): Promise<Uint8Array> {
+async function weights(url: string): Promise<Uint8Array> {
   // Built to travel inside the code (MODEL_INSIDE in vite.config.ts), for hosts where not even a data: address can be fetched.
-  if (modelUrl.startsWith('data:')) return Uint8Array.from(atob(modelUrl.slice(modelUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0))
-  const response = await fetch(modelUrl)
-  if (!response.ok) throw new Error(`The beat network answered ${response.status}`)
+  if (url.startsWith('data:')) return Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0))
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`A network answered ${response.status}`)
   return new Uint8Array(await response.arrayBuffer())
 }
 
-const net: BeatNet = async (mel, frames) => {
+const beats: BeatNet = async (mel, frames) => {
   let input = mel
   if (frames < FRAMES) {
     input = new Float32Array(FRAMES * MEL_BANDS)
     input.set(mel)
   }
-  const out = await (await network()).run({ spect: new ort.Tensor('float32', input, [1, FRAMES, MEL_BANDS]) })
+  const out = await (await network(beatsUrl)).run({ spect: new ort.Tensor('float32', input, [1, FRAMES, MEL_BANDS]) })
   // The network keeps this thread to itself: a moment, to find out whether anybody still wants to know.
   await new Promise((resolve) => setTimeout(resolve))
   return { beat: (out.beat.data as Float32Array).slice(0, frames), downbeat: (out.downbeat.data as Float32Array).slice(0, frames) }
+}
+
+const voice: VoiceNet = async (picture) => {
+  // It was made for both channels: they get the same.
+  const input = new Float32Array(2 * picture.length)
+  input.set(picture)
+  input.set(picture, picture.length)
+  const out = await (await network(voiceUrl)).run({ x: new ort.Tensor('float32', input, [2, 1, VOICE_FRAMES, VOICE_BINS]) })
+  await new Promise((resolve) => setTimeout(resolve))
+  return (out.y.data as Float32Array).subarray(0, picture.length)
 }
 
 let queue: Promise<void> = Promise.resolve()
@@ -76,14 +85,18 @@ async function listen({ job, left, right }: Extract<ToEar, { type: 'listen' }>):
   try {
     wanted()
     page.postMessage({ type: 'sketch', job, analysis: sketch({ left, right }) })
-    const analysis = await analyze({ left, right }, net, {
-      progress: (step, share) => {
-        wanted()
-        page.postMessage({ type: 'progress', job, step, share })
+    const analysis = await analyze(
+      { left, right },
+      { beats, voice },
+      {
+        progress: (step, share) => {
+          wanted()
+          page.postMessage({ type: 'progress', job, step, share })
+        },
+        wave: (wave) => page.postMessage({ type: 'wave', job, wave }),
+        samplesDone: () => giveBack(left, right),
       },
-      wave: (wave) => page.postMessage({ type: 'wave', job, wave }),
-      samplesDone: () => giveBack(left, right),
-    })
+    )
     page.postMessage({ type: 'heard', job, analysis })
   } catch (e) {
     giveBack(left, right)

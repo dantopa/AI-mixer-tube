@@ -32,6 +32,7 @@ export function analysisOf(song: Song, count: (beat: number) => number = (i) => 
     bars,
     phrases: findPhrases(bars),
     key: findKey(notes),
+    voice: null,
     hits: hitCurve(levels),
     wave: new Uint8Array(0),
   }

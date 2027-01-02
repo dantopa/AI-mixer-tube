@@ -117,7 +117,7 @@ export function JointSheet({ booth, from, to }: { booth: Booth; from: string; to
         />
       </div>
       <fieldset class="choice">
-        <legend>El truco</legend>
+        <legend>Cómo</legend>
         {STYLES.map((s) => (
           <label key={s}>
             <input type="radio" name="trick" checked={t.style === s} disabled={!can(restyle(t, s))} onChange={() => set(restyle(t, s))} />
@@ -211,6 +211,9 @@ function Stepper({
 function Verdict({ facts, t }: { facts: PlanFacts; t: Transition }) {
   const lines: [good: boolean, text: string][] = []
   lines.push(facts.onPhrase ? [true, 'Cambian de mano donde arranca una frase'] : [false, 'Cambian de mano en el medio de una frase'])
+  if (t.beats > 0 && facts.voices > 0.5) lines.push([false, 'Cantan los dos a la vez un rato'])
+  else if (facts.sungIn) lines.push([true, 'La voz del nuevo entra justo en el cambio'])
+  if (t.loop) lines.push([true, `El que se va repite ${bars(Math.abs(t.loop) / t.perBar)} para estirar lo instrumental`])
   const bend = Math.abs(facts.tempoChange)
   if (t.beats > 0 && bend > 0.004)
     lines.push([

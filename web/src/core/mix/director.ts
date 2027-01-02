@@ -133,9 +133,7 @@ export class Director {
       at.freeFrom = Math.max(at.freeFrom, at.notBefore)
       const wish = this.wishes.get(pairKey(out.id, into.id))
       const byHand = wish?.fixed && possible(wish.fixed, out.analysis, into.analysis, at.notBefore) ? wish.fixed : null
-      const found = byHand
-        ? { transition: byHand, facts: assess(out.analysis, into.analysis, byHand) }
-        : this.think(out, into, at, wish, transitions)
+      const found = byHand ? { transition: byHand, facts: assess(out.analysis, into.analysis, byHand) } : this.think(out, into, at, wish)
       transitions.push(found.transition)
       facts.push(found.facts)
       yield
@@ -164,7 +162,6 @@ export class Director {
       enteredAt,
       stay: Math.max(1, heard - enteredAt + 12),
       style: this.wishes.get(pairKey(out.id, into.id))?.style ?? this.taste.style,
-      recent: recentStyles(transitions.slice(0, i)),
       atOnce: true,
     })
     soon.transition.nudge = fineNudge(out.analysis, into.analysis, soon.transition)
@@ -186,7 +183,6 @@ export class Director {
         in: into.analysis,
         ...standing(transitions[i - 1], out.analysis),
         stay: this.taste.stay,
-        recent: recentStyles(transitions.slice(0, i)),
       },
       8,
     )
@@ -197,9 +193,8 @@ export class Director {
       .map((p) => ({ ...p, transition: { ...p.transition, nudge: fineNudge(out.analysis, into.analysis, p.transition) } }))
   }
 
-  private think(out: SetSong, into: SetSong, at: Standing, wish: Wish | undefined, sofar: Transition[]): Plan {
+  private think(out: SetSong, into: SetSong, at: Standing, wish: Wish | undefined): Plan {
     const style = wish?.style ?? this.taste.style
-    const recent = recentStyles(sofar)
     const key = [
       out.id,
       into.id,
@@ -208,11 +203,10 @@ export class Director {
       at.freeFrom.toFixed(2),
       this.taste.stay,
       style ?? '',
-      recent.join(),
     ].join('|')
     const known = this.memory.get(key)
     if (known?.out === out.analysis && known.into === into.analysis) return known.plan
-    const request: PlanRequest = { out: out.analysis, in: into.analysis, ...at, stay: this.taste.stay, style, recent }
+    const request: PlanRequest = { out: out.analysis, in: into.analysis, ...at, stay: this.taste.stay, style }
     const found = plan(request)
     found.transition.nudge = fineNudge(out.analysis, into.analysis, found.transition)
     this.memory.set(key, { out: out.analysis, into: into.analysis, plan: found })
@@ -227,12 +221,6 @@ const empty = (): Direction => ({
   facts: [],
   set: { timeline: { clips: [], length: 0 }, spans: [], clocks: [] },
 })
-
-const recentStyles = (t: Transition[]): Style[] =>
-  t
-    .slice(-4)
-    .reverse()
-    .map((x) => x.style)
 
 /** [t]: the change that brought the song in; undefined for the first one. */
 function standing(t: Transition | undefined, song: Analysis): Standing {
@@ -260,7 +248,7 @@ export function sourceTime(set: CompiledSet, i: number, at: number): number {
 export function setFrame(set: CompiledSet, i: number, time: number): number {
   const { segments } = set.timeline.clips[i]
   const from = time * SAMPLE_RATE
-  // A roll plays the same stretch more than once: the first time.
+  // A loop plays the same stretch more than once: the first time.
   const s = segments.find((x) => from < x.from + x.span) ?? segments[segments.length - 1]
   return s.at + ((from - s.from) * s.length) / s.span
 }

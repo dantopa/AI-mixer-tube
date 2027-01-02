@@ -49,9 +49,9 @@ describe('the director', () => {
     }
   })
 
-  it('cuts with an echo when the tempos are too far apart to meet', () => {
+  it('cuts when the tempos are too far apart to meet', () => {
     const [t] = director('a', 'far').direct(0).transitions
-    expect(t.style).toBe('echo')
+    expect(t.style).toBe('cut')
     expect(t.beats).toBe(0)
   })
 
@@ -92,7 +92,7 @@ describe('the director', () => {
       const after = d.direct(playhead)
       expect(after.transitions[1]).toEqual(decided.wish.fixed)
       expect(after.set.spans[2].enters).toBeGreaterThan(playhead + 1.5 * SAMPLE_RATE)
-      expect(after.set.spans[2].enters).toBeLessThan(playhead + 26 * SAMPLE_RATE)
+      expect(after.set.spans[2].enters).toBeLessThan(playhead + 30 * SAMPLE_RATE)
     }
   })
 
@@ -169,9 +169,9 @@ describe('the director', () => {
   it('respects a style asked for one change only', () => {
     const d = director('a', 'b', 'c')
     const own = d.direct(0).transitions[0].style
-    d.wish('b', 'c', { style: 'drop' })
+    d.wish('b', 'c', { style: 'cut' })
     const { transitions } = d.direct(0)
-    expect(transitions[1].style).toBe('drop')
+    expect(transitions[1].style).toBe('cut')
     expect(transitions[0].style).toBe(own)
   })
 

@@ -3,9 +3,10 @@ import { ANALYSIS_VERSION, beatless, type Analysis } from '../core/analysis/anal
 import { SAMPLE_RATE } from '../core/audio.ts'
 import { pairKey, type Taste, type Wish } from '../core/mix/director.ts'
 import { sameChange } from '../core/mix/edit.ts'
-import { bestOrder, stepCost } from '../core/mix/order.ts'
+import { bestOrder, misfit, stepCost } from '../core/mix/order.ts'
 import { compileSet, type CompiledSet, type SetSong } from '../core/mix/set.ts'
 import type { Transition } from '../core/mix/transition.ts'
+import { STYLES } from '../core/mix/transition.ts'
 import { decode, UnplayableError } from '../platform/audio/decode.ts'
 import { Output } from '../platform/audio/output.ts'
 import { Drawer } from '../platform/storage/drawer.ts'
@@ -60,6 +61,9 @@ export interface PlannedChange {
   enters: number
   alone: number
 }
+
+/** Songs to put in order up to which every pair is tried, and not just compared. */
+const FEW = 6
 
 const QUIET: Now = { id: null, index: 0, second: 0, stays: 0, mixing: null, nextIn: null, fixed: 0 }
 
@@ -261,7 +265,9 @@ export class Booth {
     if (!desk || this.songs.value.length > 0) return
     for (const [id, audio] of desk.heardIn) this.heardIn.set(id, audio)
     batch(() => {
-      this.taste.value = desk.taste
+      const { stay, style } = desk.taste
+      // A style of another version is nobody's choice any more.
+      this.taste.value = style && STYLES.includes(style) ? { stay, style } : { stay }
       for (const [key, wish] of desk.wishes) {
         const { from, to } = ofPair(key)
         this.wish(from, to, wish)
@@ -355,7 +361,9 @@ export class Booth {
   /** Songs already heard, in the order that suits them best after [last]. */
   private sorted(songs: Tune[], last: Tune | undefined): Tune[] {
     const chain = last ? [last, ...songs] : songs
-    const cost = (a: number, b: number) => stepCost(this.analysisOf(chain[a].id)!, this.analysisOf(chain[b].id)!)
+    const heard = chain.map((s) => this.analysisOf(s.id)!)
+    // With a handful, each pair is mixed on paper: the voices, the keys and the moment count, and not just the tempo.
+    const cost = (a: number, b: number) => stepCost(heard[a], heard[b]) + (chain.length <= FEW ? misfit(heard[a], heard[b]) : 0)
     return bestOrder(chain.length, cost, last ? 0 : undefined)
       .map((i) => chain[i])
       .filter((s) => s !== last)
@@ -813,7 +821,14 @@ export class Booth {
               id,
               {
                 state: 'listening',
-                share: m.step === 'listening' ? 0.05 + m.share * 0.1 : m.step === 'beats' ? 0.15 + 0.8 * m.share : 0.97,
+                share:
+                  m.step === 'listening'
+                    ? 0.05 + m.share * 0.1
+                    : m.step === 'beats'
+                      ? 0.15 + 0.5 * m.share
+                      : m.step === 'voice'
+                        ? 0.65 + 0.3 * m.share
+                        : 0.97,
                 wave,
               },
             ],

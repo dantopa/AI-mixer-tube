@@ -164,14 +164,14 @@ describe('rendering a set', () => {
     expect((60 * SR) / (at[1] - at[0]) / 96).toBeCloseTo(speed, 2)
   })
 
-  for (const style of STYLES) {
-    it(`${style}: no clicks, no silence, nothing over full scale`, () => {
+  for (const name of ['blend', 'cut', 'loop', 'loop of what has just played']) {
+    it(`${name}: no clicks, no silence, nothing over full scale`, () => {
       const t =
-        style === 'echo'
-          ? mix({ style, beats: 0, swap: 0, outBeat: 80 })
-          : style === 'drop' || style === 'roll'
-            ? mix({ style, beats: 8, swap: 8, outBeat: 72, inBeat: 24 })
-            : mix({ style })
+        name === 'cut'
+          ? mix({ style: 'cut', beats: 0, swap: 0, outBeat: 80 })
+          : name === 'blend'
+            ? mix()
+            : mix({ loop: name === 'loop' ? 8 : -4 })
       const set = compileSet(
         [
           { id: 'a', analysis: aa },
@@ -222,36 +222,6 @@ describe('rendering a set', () => {
     const e1 = envelope(whole, from)
     const e2 = envelope(part.left, 0)
     for (let k = 0; k < 60; k++) expect(Math.abs(e1[k] - e2[k])).toBeLessThan(0.15 * Math.max(...e1))
-  })
-
-  it('keeps the tail of an echo whose cut is moved while the song plays', () => {
-    const songs = [
-      { id: 'a', analysis: aa },
-      { id: 'b', analysis: bb },
-    ]
-    // The incoming song silent: what is left after the cut is the echo and nothing else.
-    const cut = (outBeat: number) => {
-      const set = compileSet(songs, [mix({ style: 'echo', beats: 0, swap: 0, outBeat })])
-      return { ...set, timeline: { ...set.timeline, clips: set.timeline.clips.slice(0, 1) } }
-    }
-    const [early, late] = [cut(48), cut(64)]
-    // On a straight grid the delay is the very same number.
-    late.timeline.clips[0].echo!.delay = early.timeline.clips[0].echo!.delay
-    const tail = (moved: boolean) => {
-      const r = new SetRenderer(moved ? early.timeline : late.timeline, () => reader(a))
-      const end = late.timeline.clips[0].end
-      const hops = Math.ceil((end + 2 * SR) / HOP)
-      const left = new Float32Array(HOP)
-      let energy = 0
-      for (let k = 0; k < hops; k++) {
-        if (moved && k === 500) r.update(late.timeline)
-        r.render(left, new Float32Array(HOP))
-        if (k * HOP > end + HOP) for (const v of left) energy += v * v
-      }
-      return 10 * Math.log10(energy + 1e-12)
-    }
-    expect(tail(false)).toBeGreaterThan(0)
-    expect(Math.abs(tail(true) - tail(false))).toBeLessThan(0.1)
   })
 
   it('waits for a song that comes late, without a seam', () => {
@@ -360,7 +330,7 @@ describe('planning again while it plays', () => {
       const dj = new Director()
       for (const [id, x] of Object.entries(known)) dj.learn(id, x)
       dj.setOrder(['a', 'b', 'c'])
-      dj.setTaste({ stay: 30 + 30 * pick(3), style: n % 3 === 0 ? STYLES[pick(5)] : undefined })
+      dj.setTaste({ stay: 30 + 30 * pick(3), style: n % 3 === 0 ? STYLES[pick(2)] : undefined })
       const before = dj.direct(0)
       const { spans, timeline } = before.set
       // Half of the times, right in the middle of a change.
@@ -376,13 +346,13 @@ describe('planning again while it plays', () => {
       const now = decks[0].position
       if (now >= spans[1].enters && now < spans[1].alone) inMix++
       const what = pick(4)
-      if (what === 0) dj.setTaste({ stay: 45, style: STYLES[pick(5)] })
+      if (what === 0) dj.setTaste({ stay: 45, style: STYLES[pick(2)] })
       else if (what === 1) dj.setOrder(now < spans[1].enters - 2 * SR ? ['a', 'c', 'b'] : ['a', 'b'])
       else if (what === 2) dj.mixNow(now)
       else dj.wish('b', 'c', { fixed: dj.others(1)[0]?.transition })
       const after = dj.direct(now)
       decks[1].update(after.set.timeline)
-      // Both sets are the same up to the first change that is not; an echo opens a beat before its cut.
+      // Both sets are the same up to the first change that is not.
       const i = before.transitions.findIndex((t, k) => after.transitions[k] !== t)
       if (i >= 0) changed++
       const same = i < 0 ? Infinity : Math.min(before.set.spans[i + 1].enters, after.set.spans[i + 1]?.enters ?? Infinity) - 0.8 * SR

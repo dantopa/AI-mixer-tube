@@ -43,7 +43,7 @@ export function TouchSheet({ booth }: { booth: Booth }) {
             <span>{STYLE_NAMES[s]}</span>
           </label>
         ))}
-        <p>{style ? STYLE_TELLS[style] : 'Mira cada par de temas y usa el truco que les queda mejor.'}</p>
+        <p>{style ? STYLE_TELLS[style] : 'Busca dónde deja de cantar uno para que siga cantando el otro. Sin efectos.'}</p>
       </fieldset>
       <div class="actions">
         <button type="button" onClick={() => open({ kind: 'sources' })}>

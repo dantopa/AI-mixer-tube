@@ -1,4 +1,6 @@
 import { computed, effect, signal, type ReadonlySignal } from '@preact/signals'
+import type { Analysis } from '../core/analysis/analyze.ts'
+import { keySteps } from '../core/mix/order.ts'
 import { MAX_BEND, tempoGap } from '../core/mix/planner.ts'
 import { worthRetrying, type Booth, type Hearing } from './booth.ts'
 import type { Tune } from './library.ts'
@@ -13,13 +15,14 @@ const SIZES = { least: 60, most: 600 }
 /** Milliseconds before asking again when it did not work. Twice as long every time in a row, up to ten minutes. */
 const REST = { least: 20_000, most: 600_000 }
 /**
- * How far from the tempo of the person's song one it brings may be: two songs that do not meet are a cut, not a mix, and
- * who knows songs that are alike says nothing about their tempo. It looks for the good ones first; after that many that
+ * How far from the tempo and the key of the person's song one it brings may be (steps on the wheel of keys): two songs that
+ * do not meet are a cut, not a mix, and who knows songs that are alike says nothing about either. It looks for the good ones first; after that many that
  * were not, it asks for less, and in the end the music matters more than the mix.
  */
-const MEETS: { misfits: number; gap: number }[] = [
-  { misfits: 10, gap: 0.07 },
-  { misfits: 18, gap: MAX_BEND },
+const MEETS: { misfits: number; gap: number; steps: number }[] = [
+  { misfits: 6, gap: 0.07, steps: 2 },
+  { misfits: 12, gap: 0.07, steps: 6.25 },
+  { misfits: 18, gap: MAX_BEND, steps: 6.25 },
 ]
 /** Seconds before a change of song in which the next one is no longer turned down: there is no time to get another. */
 const NO_TIME = 60
@@ -164,19 +167,19 @@ export class Radio {
       const h = booth.hearing.value.get(id)
       if (h?.state === 'ready' && !this.proven.has(id)) {
         this.calm()
-        if (this.meets(h.analysis.grid.bpm)) this.proven.add(id)
+        if (this.meets(h.analysis)) this.proven.add(id)
         else if (booth.canMove(id)) queueMicrotask(() => this.turnDown(id))
       }
       if (h?.state === 'failed' && booth.canMove(id)) queueMicrotask(() => this.discard(id, h))
     }
   }
 
-  /** Whether a song at that tempo can be danced into from the one the person chose. */
-  private meets(bpm: number): boolean {
+  /** Whether a song goes with the one the person chose. */
+  private meets(song: Analysis): boolean {
     const own = this.booth.analysisOf(this.choice()?.id ?? '')
     if (!own) return true
     const asks = MEETS.find((m) => this.misfits < m.misfits)
-    return !asks || tempoGap(own.grid.bpm, bpm) <= asks.gap
+    return !asks || (tempoGap(own.grid.bpm, song.grid.bpm) <= asks.gap && keySteps(own.key, song.key) <= asks.steps)
   }
 
   /** A good song for another moment. */

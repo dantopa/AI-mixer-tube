@@ -23,36 +23,32 @@ página ──── cabina (src/app) ──── fuentes (src/sources)
   └── parlante (AudioWorklet): solo toca lo que ya está mezclado
 ```
 
-| Carpeta             | Qué hay                                                                                                                 |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `src/core/analysis` | Cómo escucha: la red de beats ([Beat This!](https://github.com/CPJKU/beat_this)), la grilla exacta, las frases, el tono |
-| `src/core/engine`   | Cómo suena: estirado de tempo, ecualizador, filtros, eco y limitador. Sin fechas, sin red, sin navegador                |
-| `src/core/mix`      | Cómo piensa: dónde y con qué truco pasa de un tema a otro, y en qué orden van                                           |
-| `src/platform`      | Lo que depende del navegador: hilos, audio, almacenamiento                                                              |
-| `src/app`           | La cabina: el estado de la app y todo lo que una persona puede hacer                                                    |
-| `src/ui`            | La interfaz                                                                                                             |
-| `src/sources`       | De dónde sale la música ([diseño](docs/fuentes-de-audio.md))                                                            |
-| `plugins`           | Cómo conectar un servidor propio ([guía](plugins/README.md)), y [el pescador](plugins/youtube/README.md)                |
-| `android`           | La app para Android, con el pescador adentro ([guía](android/README.md))                                                |
-| `server`            | Un backend opcional para los nombres oficiales de los temas ([guía](server/README.md))                                  |
+| Carpeta             | Qué hay                                                                                                                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/analysis` | Cómo escucha: la red de beats ([Beat This!](https://github.com/CPJKU/beat_this)), la grilla exacta, las frases, el tono, y quién canta cuándo ([Spleeter](https://github.com/deezer/spleeter)) |
+| `src/core/engine`   | Cómo suena: estirado de tempo, ecualizador y limitador. Sin fechas, sin red, sin navegador                                                                                                     |
+| `src/core/mix`      | Cómo piensa: dónde pasa de un tema a otro, y en qué orden van                                                                                                                                  |
+| `src/platform`      | Lo que depende del navegador: hilos, audio, almacenamiento                                                                                                                                     |
+| `src/app`           | La cabina: el estado de la app y todo lo que una persona puede hacer                                                                                                                           |
+| `src/ui`            | La interfaz                                                                                                                                                                                    |
+| `src/sources`       | De dónde sale la música ([diseño](docs/fuentes-de-audio.md))                                                                                                                                   |
+| `plugins`           | Cómo conectar un servidor propio ([guía](plugins/README.md)), y [el pescador](plugins/youtube/README.md)                                                                                       |
+| `android`           | La app para Android, con el pescador adentro ([guía](android/README.md))                                                                                                                       |
+| `server`            | Un backend opcional para los nombres oficiales de los temas ([guía](server/README.md))                                                                                                         |
 
 `core` no importa nada de las otras carpetas, y la app no conoce ninguna fuente por su nombre: agregar una no toca ni la cabina ni la interfaz.
 
-### Los cinco trucos
+### Cómo engancha
 
-|             |                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| **Fundido** | El nuevo entra sin bajo, los bajos cambian de mano en el uno y el viejo se derrite encima |
-| **Marea**   | El viejo sube por un filtro mientras el nuevo ocupa el piso                               |
-| **Caída**   | El viejo se vacía en el último compás y el nuevo cae entero en el uno                     |
-| **Redoble** | El último compás se repite cada vez más cortito                                           |
-| **Eco**     | Corta y queda resonando. Es la salida cuando los tempos no se encuentran                  |
+La idea es que parezca siempre el mismo tema, sin efectos. Lo que la gente sigue es la voz, así que nunca hay dos: mientras canta el que estaba, el nuevo lo acompaña con su banda; cuando deja de cantar suenan las dos bandas juntas; y donde volvería su voz entra, en compás y en frase, la del nuevo. Los bajos cambian de mano en ese mismo uno. Si la banda del que se va toca sola menos de lo que hace falta, esos compases dan otra vuelta: es el único recurso.
 
-Mientras suenan dos temas, el ritmo no se mueve: manda el del que ya estaba. El nuevo vuelve de a poco a su velocidad cuando queda solo, en unos 40 segundos, y desde ahí suena copiado muestra por muestra. Hasta un 14 % de diferencia se estira; más que eso es un corte con eco.
+Para eso escucha cada tema con una red hecha para separar la voz, y anota quién canta cuándo (`src/core/analysis/voice.ts`). El planificador (`planner.ts`) prueba en papel miles de pares de compases y se queda con el mejor. Cuando dos temas no van juntos ni a la fuerza, uno termina y el otro arranca en el uno.
+
+Mientras suenan dos temas, el ritmo no se mueve: manda el del que ya estaba. El nuevo vuelve de a poco a su velocidad cuando queda solo, en unos 40 segundos, y desde ahí suena copiado muestra por muestra. Hasta un 14 % de diferencia se estira; más que eso es un corte.
 
 ### Que no pare
 
-Con música sonando y menos de tres temas por delante, la radio (`src/app/radio.ts`) sale a buscar parecidos al último que eligió la persona. Los trae alguna fuente que sepa; hoy, la única es [el pescador](plugins/youtube/README.md), que trae YouTube Music desde el propio aparato. Lo que elige la persona siempre va antes que lo que trajo la radio, lo que no se pudo mezclar se va sin molestar, y si la fuente no contesta, vuelve a probar cada vez más espaciado. Parecido no quiere decir del mismo ritmo: los que no se pueden enganchar con el que eligió la persona los devuelve y busca otro, y afloja recién después de diez.
+Con música sonando y menos de tres temas por delante, la radio (`src/app/radio.ts`) sale a buscar parecidos al último que eligió la persona. Los trae alguna fuente que sepa; hoy, la única es [el pescador](plugins/youtube/README.md), que trae YouTube Music desde el propio aparato. Lo que elige la persona siempre va antes que lo que trajo la radio, lo que no se pudo mezclar se va sin molestar, y si la fuente no contesta, vuelve a probar cada vez más espaciado. Parecido no quiere decir del mismo ritmo ni del mismo tono: los que no van con el que eligió la persona los devuelve y busca otro; afloja con el tono después de seis y con el ritmo después de doce. De los que quedan, primero va el que mejor engancha.
 
 Una lista larga no se trae de golpe: se bajan y se escuchan los 8 temas que siguen en un teléfono, 24 en una computadora. Los archivos propios se escuchan todos, porque no gastan datos y conocerlos mejora el orden.
 
@@ -60,19 +56,22 @@ Una lista larga no se trae de golpe: se bajan y se escuchan los 8 temas que sigu
 
 En un servidor de cuatro núcleos, con 36 temas reales (cumbia, reggaetón, house) y con temas sintéticos cuyos beats se conocen.
 
-|                                                               |                                                                 |
-| ------------------------------------------------------------- | --------------------------------------------------------------- |
-| Error de la grilla, en temas sintéticos                       | hasta 1,4 ms en los de máquina; unos 5 ms en los tocados a mano |
-| Golpes de un tema contra los del otro, en 10 enganches reales | 0 a 3 ms en 9; el otro no dio una medida clara                  |
-| Lo que sale del navegador contra el cálculo de referencia     | menos de una diezmilésima de diferencia, enganche incluido      |
-| Escuchar un tema de 4 minutos                                 | unos 12 s con cuatro núcleos, 25 s con uno                      |
-| Grabar 5:46 a WAV                                             | 8 s                                                             |
-| Memoria de la pestaña, vacía / con música y todo escuchado    | 127 MB / 320 MB (en el pico, escuchando, unos 700)              |
-| Nueve minutos de saltos, cambios y retoques al azar, 14 temas | ningún corte                                                    |
+|                                                               |                                                                     |
+| ------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Error de la grilla, en temas sintéticos                       | hasta 1,4 ms en los de máquina; unos 5 ms en los tocados a mano     |
+| Golpes de un tema contra los del otro, en 10 enganches reales | 0 a 3 ms en 9; el otro no dio una medida clara                      |
+| Mezclas con dos voces a la vez más de un segundo, 296 pares   | 6 % (73 % antes de que escuchara las voces)                         |
+| La voz del nuevo entra justo en el cambio, los mismos pares   | 72 % (15 % antes)                                                   |
+| Dónde hay voz, contra una red diez veces más grande (Demucs)  | 88 % de acuerdo en 18 temas; 90 a 100 % en 5 de 6 de cumbia villera |
+| Lo que sale del navegador contra el cálculo de referencia     | menos de una diezmilésima de diferencia, enganche incluido          |
+| Escuchar un tema de 4 minutos                                 | unos 12 s con cuatro núcleos, 25 s con uno                          |
+| Grabar 5:46 a WAV                                             | 8 s                                                                 |
+| Memoria de la pestaña, vacía / con música y todo escuchado    | 127 MB / 320 MB (en el pico, escuchando, unos 700)                  |
+| Nueve minutos de saltos, cambios y retoques al azar, 14 temas | ningún corte                                                        |
 
 ## Publicarla
 
-Está en línea desde el 31 de diciembre de 2026, en Cloudflare, como el Worker `bagracho`: solo los archivos, sin el [backend](server/README.md). Ahí servir archivos es [gratis y sin tope](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). La primera visita baja 9 MB; las que siguen, nada.
+Está en línea desde el 31 de diciembre de 2026, en Cloudflare, como el Worker `bagracho`: solo los archivos, sin el [backend](server/README.md). Ahí servir archivos es [gratis y sin tope](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). La primera visita baja unos 19 MB; las que siguen, nada.
 
 Para subir una versión nueva, desde esta carpeta y con la sesión de Cloudflare abierta (`npx wrangler login`):
 

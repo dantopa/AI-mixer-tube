@@ -22,8 +22,6 @@ export interface Clip {
   /** Level match, linear. */
   gain: number
   knobs: Knobs
-  /** Echo on this clip's send, when it uses one. */
-  echo?: EchoSettings
 }
 
 /** [at, at + length) of the set plays [from, from + span) of the source: `span / length` is the speed. */
@@ -43,8 +41,6 @@ export interface Knobs {
   /** Filter sweep, Hz. [OPEN] = off. */
   highpass: Curve
   lowpass: Curve
-  /** Share of the clip sent to the echo. */
-  send: Curve
 }
 
 export const OPEN = { highpass: 20, lowpass: 20_000 } as const
@@ -59,15 +55,6 @@ export function bandGains(k: Partial<Knobs>, at: number): [low: number, mid: num
     fader * (k.mid?.value(at) ?? 1) * through(700),
     fader * (k.high?.value(at) ?? 1) * through(6000),
   ]
-}
-
-export interface EchoSettings {
-  /** Frames between repeats. */
-  delay: number
-  /** Level of each repeat against the one before. */
-  feedback: number
-  /** Frame at which the tail is cut for good. */
-  until: number
 }
 
 /** Source frame heard at set frame [at]. Finds its segment from a hint, since callers move forward. */

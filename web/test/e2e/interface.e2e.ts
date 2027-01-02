@@ -240,8 +240,8 @@ describe('the app in the hands of a person', () => {
     expect(await at(page)).toBeLessThan(enters)
 
     // By hand, and back to the DJ's own.
-    await page.getByText('Eco', { exact: true }).click()
-    await expect.poll(async () => JSON.parse(await change(page)).style).toBe('echo')
+    await page.getByText('Corte en el uno', { exact: true }).click()
+    await expect.poll(async () => JSON.parse(await change(page)).style).toBe('cut')
     await page.getByRole('button', { name: 'Que lo elija él' }).click()
     await expect.poll(() => change(page)).toBe(before)
     await page.getByRole('button', { name: 'Cerrar' }).click()

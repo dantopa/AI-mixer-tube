@@ -76,7 +76,6 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
     const segments = [...entry.segments]
     let end: number
     let knobs = entry.knobs
-    let echo: Clip['echo']
     let leaves: number
     const enters = entry.start
     const until = t ? Math.round(frames(beatTime(analysis, t.outBeat))) : Math.round(frames(analysis.duration))
@@ -97,7 +96,7 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
       const moves = movesOf(t, clock)
       leaves = begins
       const last = Math.round(clock.frame(t.beats))
-      if (road.stretch === 1 && t.style !== 'roll') {
+      if (road.stretch === 1 && !t.loop) {
         // At its own speed it is still a copy, in one piece and on whole frames.
         if (last > begins) segments.push({ at: begins, length: last - begins, from: until, span: last - begins })
       } else {
@@ -111,7 +110,6 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
       }
       end = last
       knobs = { ...joined(entry.knobs, moves.out, begins) }
-      echo = moves.echo
       spans.push({ enters, alone, leaves, ends: end })
 
       // The incoming song: a pickup, the beats of the mix, and from there on its own speed.
@@ -129,7 +127,7 @@ export function compileSet(songs: SetSong[], transitions: Transition[]): Compile
       entry = { segments: own, knobs: moves.in, start: begins - pickup }
     }
 
-    clips.push({ track: song.id, start: enters, end, segments, gain: levelOf(analysis), knobs: { ...neutral(), ...knobs }, echo })
+    clips.push({ track: song.id, start: enters, end, segments, gain: levelOf(analysis), knobs: { ...neutral(), ...knobs } })
   })
   const length = clips.reduce((max, c) => Math.max(max, c.end), 0)
   return { timeline: { clips, length }, spans, clocks }
@@ -183,7 +181,6 @@ const neutral = (): Knobs => ({
   high: Curve.flat(1),
   highpass: Curve.flat(OPEN.highpass),
   lowpass: Curve.flat(OPEN.lowpass),
-  send: Curve.flat(0),
 })
 
 /** A song's knobs over its whole life: how it came in, and from [from] on, how it goes out. */
