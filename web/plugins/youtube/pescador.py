@@ -652,7 +652,8 @@ class Answer(BaseHTTPRequestHandler):
                 case ['plugin.json' | 'plugin.js' as name]:
                     return self.plugin(name)
                 case ['hello']:
-                    self.server.on_hello(query.get('plugin', ''))
+                    if plugin := query.get('plugin'):
+                        self.server.on_hello(plugin)
                     return self.json({'version': VERSION})
                 case ['search']:
                     found = self.server.music.search(query.get('q', ''))

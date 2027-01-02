@@ -37,7 +37,12 @@ class EntryActivity : LauncherActivity() {
         FishermanService.on(this)
         scope.launch {
             // He takes a second or two. If he takes longer, Bagracho finds him later: it has more music than his.
-            val he = withTimeoutOrNull(8.seconds) { Fisherman.state.first { it is State.Awake || it is State.Fallen } }
+            val he =
+                withTimeoutOrNull(8.seconds) {
+                    Fisherman.state.first { it is State.Awake || it is State.Fallen }
+                    // Bagracho may have met him since the last time anybody asked.
+                    Fisherman.look()
+                }
             when {
                 // Opening it again would load the page again, and stop the music.
                 isBagrachoBelow() && shared() == null && (he as? State.Awake)?.toBeAdded != true -> finish()

@@ -120,7 +120,7 @@ Los umbrales son propuestos: falta probarlos con tu biblioteca.
 
 **Tus servidores.** Cualquiera puede escribir un plugin: la guía está en [`plugins/README.md`](../plugins/README.md), con un ejemplo para Navidrome y compañía. Corre encerrado en un Worker adentro de un iframe, y solo puede hablar con las direcciones que aprobaste. Un iframe solo no alcanza: medido, se escapa por WebRTC y navegando.
 
-**YouTube Music.** No es una fuente de la app: es un plugin que se instala aparte, [el pescador](../plugins/youtube/README.md). La app solo sabe que hay algo en este aparato que busca, abre links y conoce parecidos.
+**YouTube Music.** No es una fuente de la app: es un plugin que se instala aparte, [el pescador](../plugins/youtube/README.md), que también viene adentro de [la app para Android](../android/README.md). Bagracho solo sabe que hay algo en este aparato que busca, abre links y conoce parecidos.
 
 ## 8. Criterios de aceptación
 

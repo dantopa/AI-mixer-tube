@@ -33,6 +33,7 @@ página ──── cabina (src/app) ──── fuentes (src/sources)
 | `src/ui`            | La interfaz                                                                                                             |
 | `src/sources`       | De dónde sale la música ([diseño](docs/fuentes-de-audio.md))                                                            |
 | `plugins`           | Cómo conectar un servidor propio ([guía](plugins/README.md)), y [el pescador](plugins/youtube/README.md)                |
+| `android`           | La app para Android, con el pescador adentro ([guía](android/README.md))                                                |
 | `server`            | Un backend opcional para los nombres oficiales de los temas ([guía](server/README.md))                                  |
 
 `core` no importa nada de las otras carpetas, y la app no conoce ninguna fuente por su nombre: agregar una no toca ni la cabina ni la interfaz.
@@ -97,7 +98,9 @@ Se configura al compilar, con variables de entorno. Ninguna es secreta: todo lo 
 
 ## Cómo se prueba
 
-`test/fixtures/venue.ts` pone la cabina, el DJ y el parlante de verdad a tocar en Node, con un reloj propio: un minuto de música pasa en un segundo o dos, siempre igual. Ahí está escrito como prueba todo lo que alguna vez se rompió. `npm run test:pescador` prueba el pescador, que es Python. `npm run e2e` repite lo importante en un navegador, y compara muestra por muestra lo que sale del parlante con lo planeado.
+`test/fixtures/venue.ts` pone la cabina, el DJ y el parlante de verdad a tocar en Node, con un reloj propio: un minuto de música pasa en un segundo o dos, siempre igual. Ahí está escrito como prueba todo lo que alguna vez se rompió.
+
+`npm test` corre solo las pruebas que tocó el último cambio, y las que venían fallando; `npm run test:all`, todas. `npm run test:pescador` prueba el pescador, que es Python. `npm run e2e` repite lo importante en un navegador, y compara muestra por muestra lo que sale del parlante con lo planeado.
 
 ## Qué navegador necesita
 
@@ -106,7 +109,7 @@ Chrome o Edge 120, Safari 17.4 (iPhone con iOS 17.4) o Firefox 124, o más nuevo
 ## Sin verificar
 
 - **En un teléfono de verdad.** Se probó en Chromium, con pantallas de celular emuladas. Falta ver el calor, la pantalla bloqueada, los auriculares Bluetooth y todo Safari y Firefox.
-- **El pescador bajando de YouTube.** A la máquina donde se hizo, YouTube le pide comprobar que no es un robot. Se probó lo demás: buscar, abrir listas y armar la radio contra YouTube Music; bajar, con yt-dlp contra otro servidor; instalar, en un Termux de verdad (pero en una PC); y la app entera con un YouTube de mentira.
+- **El pescador bajando de YouTube.** A la máquina donde se hizo, YouTube le pide comprobar que no es un robot. Se probó lo demás: buscar, abrir listas y armar la radio contra YouTube Music; bajar, con yt-dlp contra otro servidor; instalar, en un Termux de verdad (pero en una PC); la app de Android, en un teléfono virtual; y todo junto con un YouTube de mentira.
 - **De oído.** Las medidas dicen que los enganches caen donde tienen que caer. Que además gusten, lo dice alguien que baila.
 
 ## Licencias

@@ -8,6 +8,8 @@ Trae temas de YouTube Music a Bagracho. Es un programita que corre en el mismo a
 
 ## En un teléfono Android
 
+Lo más fácil es [la app de Bagracho](../../android/README.md), que lo trae adentro: se instala, se abre y listo. Lo que sigue es para quien no la tenga, o prefiera una terminal.
+
 1. Instalá [Termux](https://f-droid.org/packages/com.termux/) desde F-Droid: abajo de todo de esa página, «Download APK». El de Google Play es otro y le faltan cosas.
 2. Abrilo, pegá esto y esperá un par de minutos (baja unos 60 MB):
 
@@ -29,12 +31,12 @@ Con Python 3.10 o más nuevo, bajá esta carpeta y corré `python3 pescador.py -
 
 - **Buscar** temas y artistas, en el buscador de siempre.
 - **Pegar un link** de un tema, un disco, un artista o una lista pública. Las listas entran enteras.
-- **Compartir** desde la app de YouTube Music: con Bagracho instalado (en Chrome: menú, «Agregar a la pantalla principal»), aparece entre las opciones de «Compartir».
+- **Compartir** desde la app de YouTube Music: con la app de Bagracho, o con la página instalada (en Chrome: menú, «Agregar a la pantalla principal»), aparece entre las opciones de «Compartir».
 - **No parar nunca:** cuando quedan pocos temas, Bagracho pide parecidos al último que elegiste. Se apaga en «Que no pare», abajo de la lista.
 
 ## Si algo no anda
 
-`bagre prueba` hace todos los pasos, uno por uno, y dice cuál falla.
+`bagre prueba` hace todos los pasos, uno por uno, y dice cuál falla. En la app, es el botón «Probar que ande»: se llega manteniendo apretado el ícono, en «El pescador».
 
 - **«YouTube pidió un respiro».** Pasa si bajás mucho de golpe. Esperá un rato, o cambiá de wifi a datos.
 - **«YouTube cambió algo».** El pescador se actualiza solo y arranca de nuevo. Para apurarlo: `bagre actualizar`.
@@ -43,6 +45,7 @@ Con Python 3.10 o más nuevo, bajá esta carpeta y corré `python3 pescador.py -
 ## Cómo está hecho
 
 - `pescador.py`: un servidor que solo atiende a este aparato (`127.0.0.1:8765`) y solo a quien conoce su clave, que va en la dirección. Busca con [ytmusicapi](https://github.com/sigma67/ytmusicapi) y baja con [yt-dlp](https://github.com/yt-dlp/yt-dlp). Los mantiene al día en una carpeta propia: arma la versión nueva aparte y recién la cambia cuando está completa.
+- Para cada tema prueba de la forma más liviana a la más pesada: sin JavaScript, después con (Node, Deno, Bun o QuickJS, lo que haya) y, en la app, con otros dos programas que hacen lo mismo de otra manera. La que anduvo queda primera.
 - `plugin.json` y `plugin.js`: [un plugin como cualquier otro](../README.md). Los sirve el mismo pescador, con su dirección ya puesta.
 - `instalar.sh`: de Termux recién instalado a andando.
 

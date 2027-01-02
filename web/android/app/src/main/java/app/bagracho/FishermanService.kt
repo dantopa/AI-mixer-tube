@@ -34,8 +34,7 @@ class FishermanService : Service() {
         scope.launch {
             while (true) {
                 delay(1.minutes)
-                Fisherman.look()
-                val awake = Fisherman.state.value as? State.Awake ?: continue
+                val awake = Fisherman.look() as? State.Awake ?: continue
                 // With Bagracho open he waits for as long as a set may last; once it is closed, a while in case it is in a tab.
                 if (awake.quietSec > (if (isOpen()) 6.hours else 10.minutes).inWholeSeconds) {
                     Log.i(TAG, "nobody has asked for anything in ${awake.quietSec} s")

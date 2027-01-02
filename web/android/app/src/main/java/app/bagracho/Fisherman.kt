@@ -65,7 +65,8 @@ object Fisherman {
     private const val LINK = "bagracho-pescador://prender"
 
     /** He is spoken to from a single thread: nobody wakes him up twice. */
-    private val scope = CoroutineScope(SupervisorJob() + Executors.newSingleThreadExecutor { Thread(it, "fisherman") }.asCoroutineDispatcher())
+    private val thread = Executors.newSingleThreadExecutor { Thread(it, "fisherman") }.asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + thread)
     private var inside: PyObject? = null
 
     private val _state = MutableStateFlow<State>(State.Asleep)
@@ -112,13 +113,13 @@ object Fisherman {
         }
     }
 
-    /** Asks him how he is. */
-    fun look() {
-        scope.launch {
+    /** Asks him how he is now. */
+    suspend fun look(): State =
+        withContext(thread) {
             val he = inside
             if (he != null && _state.value is State.Awake) _state.value = howIs(he)
+            _state.value
         }
-    }
 
     /** Has him try every step of bringing a song, telling how each one went. */
     suspend fun check(context: Context) =
