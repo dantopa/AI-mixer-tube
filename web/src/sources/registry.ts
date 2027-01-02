@@ -6,8 +6,8 @@ export interface Registered {
   connector: SourceConnector
   /** May its songs be mixed. The connector asks; this is the answer. */
   mix: boolean
-  /** The person added it, and can take it out. */
-  plugin: boolean
+  /** The person added it, from this address, and can take it out. Null for those of the app. */
+  plugin: string | null
 }
 
 /** Every source there is, in the person's order, and what the person decided about each. */
@@ -30,7 +30,7 @@ export class Registry {
   }
 
   /** [mayMix]: the app lets it mix, if it asks to. */
-  add(connector: SourceConnector, { mayMix = true, plugin = false } = {}): void {
+  add(connector: SourceConnector, { mayMix = true, plugin = null }: { mayMix?: boolean; plugin?: string | null } = {}): void {
     if (!speaksOurContract(connector.apiVersion)) throw new Error(`${connector.id} speaks version ${connector.apiVersion} of the contract`)
     this.entries.get(connector.id)?.stop?.()
     this.entries.set(connector.id, {

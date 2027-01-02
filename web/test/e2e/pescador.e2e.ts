@@ -88,6 +88,22 @@ async function add(): Promise<Page> {
 }
 
 describe('the fisherman', () => {
+  it('is offered again by his app if the page has lost him, and only then', async () => {
+    const page = await add()
+    const open = async () => {
+      await page.goto('about:blank')
+      await page.goto(`${app.url}#sumar=${encodeURIComponent(pond.address)}&falta=1`)
+      await page.waitForFunction(() => window.booth && location.hash === '')
+    }
+    await open()
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    expect(await page.evaluate(() => window.booth.library.sources().some((s) => s.plugin && s.state === 'ready'))).toBe(true)
+    await page.evaluate(() => window.booth.library.removePlugin(window.booth.library.sources().find((s) => s.plugin)!.id))
+    await page.waitForTimeout(1000)
+    await open()
+    await page.getByRole('heading', { name: 'Una fuente nueva' }).waitFor()
+  })
+
   it('asks for permission, says what it wants, and is added in two taps', async () => {
     stage = await Stage.open(abroad, `${app.url}#sumar=${encodeURIComponent(pond.address)}`)
     const { page } = stage

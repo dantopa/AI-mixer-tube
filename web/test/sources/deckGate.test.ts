@@ -42,7 +42,7 @@ describe('a song that may not be mixed never reaches a deck', () => {
 
   it('by a source that asks for permission and is not given it', async () => {
     const registry = await Registry.open(new MemoryStore())
-    registry.add(new Fake('greedy', { capabilities: { canMix: true } }), { mayMix: false, plugin: true })
+    registry.add(new Fake('greedy', { capabilities: { canMix: true } }), { mayMix: false, plugin: null })
     registry.add(new Fake('modest', { capabilities: { canMix: false } }), { mayMix: true })
     registry.add(new Fake('fine'))
     expect(registry.states().map((s) => [s.id, s.canMix])).toEqual([

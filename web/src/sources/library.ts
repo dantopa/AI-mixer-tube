@@ -8,7 +8,7 @@ import type { ConnectionStatus, Handover, SourceConnector, SourceId, SourceTrack
 import { asSourceError, isAbort, racing, withTimeout } from './errors.ts'
 import { plain } from './mapping/names.ts'
 import type { Enricher } from './metadata/enricher.ts'
-import type { InstalledPlugin } from './plugins/index.ts'
+import { approvePlugin, inspectPlugin, launchPlugin, type InstalledPlugin } from './plugins/index.ts'
 import type { Registry } from './registry.ts'
 import type { Opener } from './resolve/opener.ts'
 import { resolve, SCOPES } from './resolve/resolve.ts'
@@ -246,7 +246,8 @@ export class SourceLibrary implements Library, LibraryExtras {
         scans: can.libraryScan,
         mixes: mix,
         scan: scanner.state(id),
-        plugin,
+        plugin: plugin !== null,
+        ...(plugin && { address: plugin }),
       }
     })
   }
@@ -282,11 +283,10 @@ export class SourceLibrary implements Library, LibraryExtras {
   // ---- plugins --------------------------------------------------------------------------------------------------------
 
   async inspectPlugin(address: string): Promise<PluginOffer> {
-    return (await import('./plugins/index.ts')).inspectPlugin(address)
+    return inspectPlugin(address)
   }
 
   async installPlugin(offer: PluginOffer, granted: { mix: boolean; settings: Record<string, string> }): Promise<void> {
-    const { approvePlugin } = await import('./plugins/index.ts')
     const installed = approvePlugin(offer, granted)
     const connector = await this.launch(installed)
     this.p.store.put('plugins', connector.id, installed)
@@ -308,9 +308,8 @@ export class SourceLibrary implements Library, LibraryExtras {
 
   /** Starts a plugin that is already installed. */
   async launch(installed: InstalledPlugin): Promise<SourceConnector> {
-    const { launchPlugin } = await import('./plugins/index.ts')
     const connector = launchPlugin(installed)
-    this.p.registry.add(connector, { mayMix: installed.granted.mix, plugin: true })
+    this.p.registry.add(connector, { mayMix: installed.granted.mix, plugin: installed.address })
     return connector
   }
 

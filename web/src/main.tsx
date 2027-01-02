@@ -19,7 +19,7 @@ async function start(): Promise<void> {
   // Whatever index.html may have said there, it did start.
   app.replaceChildren()
   render(<App booth={booth} tape={new Tape(booth)} listener={new Listener(booth)} />, app)
-  attendErrands()
+  attendErrands(booth.library)
   guardBack(booth)
 }
 

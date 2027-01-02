@@ -74,6 +74,8 @@ export interface Source {
   scan?: { found: number; total?: number; running: boolean }
   /** Added by the person: it can be removed. */
   plugin: boolean
+  /** Where a plugin was added from. */
+  address?: string
 }
 
 /** Somebody pasted an address, and not the name of a song. */

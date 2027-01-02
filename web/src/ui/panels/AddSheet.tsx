@@ -160,7 +160,7 @@ function Found({ tune, booth, listener }: { tune: Tune; booth: Booth; listener: 
   const title = plainTitle(tune.title)
   const from = tune.offers.filter((o) => o.available).map((o) => o.name)
   const why = !available
-    ? (tune.offers[0]?.why ?? 'Está en el catálogo, pero ninguna fuente lo tiene')
+    ? (tune.offers[0]?.why ?? 'lo traía una fuente que ya no está: sumala de nuevo')
     : !mixable
       ? tune.offers.find((o) => o.why)?.why
       : undefined

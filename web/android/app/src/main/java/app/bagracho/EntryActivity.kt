@@ -78,6 +78,8 @@ class EntryActivity : LauncherActivity() {
             shared != null -> Uri.parse(BuildConfig.PAGE).buildUpon().path("/").appendQueryParameter("text", shared).build()
             // That page brings Bagracho up to date first: the copy the browser keeps may not know about these links.
             he?.toBeAdded == true -> Uri.parse("${BuildConfig.PAGE}/sumar.html#sumar=${Uri.encode(he.plugin)}")
+            // The page may have lost him, and only he knows his address: it asks for him again just in that case.
+            he != null -> Uri.parse("${BuildConfig.PAGE}/#sumar=${Uri.encode(he.plugin)}&falta=1")
             else -> Uri.parse("${BuildConfig.PAGE}/")
         }
     }
